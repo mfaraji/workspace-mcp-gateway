@@ -104,8 +104,7 @@ with Open WebUI's native tool-server UI:
   (`apex_user_credentials`, scopes `apex:expenses.read|write`). `apex_create_expense` and
   `apex_upload_expense_receipt` **require `workspace_id`** (from `apex_list_workspaces`),
   validated with `apex_credentials(capability="receiptReview")`; it is sent to Apex
-  (`workspaceId` in the body / `?workspaceId=` on the receipt upload, and inside the upload
-  ticket) so the AI scan categorizes against that workspace. Apex books the expense right
+  (`workspaceId` in the body / `?workspaceId=` on the receipt upload) so the AI scan categorizes against that workspace. Apex books the expense right
   away as a NEEDS_REVIEW transaction in that workspace (counted as valid, highlighted in
   expense lists, also shown in the user's Apex inbox; rental workspaces link it to their
   default property; `also_workspace_ids` links it to further workspaces, e.g. rental +
