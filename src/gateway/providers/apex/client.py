@@ -39,6 +39,8 @@ _STATUS_ERROR_CODES = {
     404: "not_found",
     429: "rate_limited",
 }
+# Apex's own error codes (body "error") that get a stable gateway code of their own.
+_APEX_ERROR_CODES = {"duplicate_expense": "duplicate"}
 
 WORKSPACE_HEADER = "X-Workspace-Id"
 WORKSPACE_ID_DESC = "Apex workspace id (from apex_list_workspaces)."
@@ -141,11 +143,19 @@ def apex_error_message(response: httpx.Response) -> str:
 def _raise_for_apex_status(response: httpx.Response) -> None:
     from gateway.providers.registry import ToolError
 
-    if response.status_code >= 400:
-        raise ToolError(
-            _STATUS_ERROR_CODES.get(response.status_code, "provider_error"),
-            f"apex request failed ({response.status_code}): {apex_error_message(response)}",
-        )
+    if response.status_code < 400:
+        return
+    try:
+        body = response.json()
+    except ValueError:
+        body = None
+    apex_code = body.get("error") if isinstance(body, dict) else None
+    if apex_code in _APEX_ERROR_CODES:  # Apex's message already says what happened
+        raise ToolError(_APEX_ERROR_CODES[apex_code], apex_error_message(response))
+    raise ToolError(
+        _STATUS_ERROR_CODES.get(response.status_code, "provider_error"),
+        f"apex request failed ({response.status_code}): {apex_error_message(response)}",
+    )
 
 
 def apex_request(

@@ -300,12 +300,3 @@ class StagedFile(Base):
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
-
-
-class UsedUploadTicket(Base):
-    """Consumed one-time upload tickets (``jti``), kept until they would have expired."""
-
-    __tablename__ = "used_upload_tickets"
-
-    jti: Mapped[str] = mapped_column(String(64), primary_key=True)
-    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)

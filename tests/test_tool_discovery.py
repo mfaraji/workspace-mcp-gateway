@@ -132,9 +132,9 @@ def test_invoice_status_leads_with_what_sent_and_paid_do():
 def test_expense_descriptions():
     specs = _apex_specs()
     create = specs["apex_create_expense"].description
-    preamble_end = create.index("The app fills in the file's content when the call runs. ")
-    after = create[preamble_end + len("The app fills in the file's content when the call runs. ") :]
-    assert after.startswith("Books a needs-review expense in the chosen workspace")
+    fallback = "put the file's base64 itself in base64Content. "
+    after = create[create.index(fallback) + len(fallback) :]
+    assert after.startswith("Create an expense from a receipt file, or from its details. Books")
     assert "amount and date are known" in after
     assert "inbox" not in specs["apex_list_expense_categories"].description
 

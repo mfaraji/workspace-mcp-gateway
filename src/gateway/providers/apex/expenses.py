@@ -1,5 +1,8 @@
 """Apex expense tools: categories, agent-created expenses and receipt upload.
 
+Receipts arrive inline (``base64Content``) or as a ``file_ref`` staged by another tool;
+there is no out-of-band upload endpoint.
+
 Expenses created here land in the user's Apex review inbox, which belongs to no
 workspace; the user picks the workspace when reviewing. Credentials are user-level
 (no ``wid``); see :func:`gateway.providers.apex.client.apex_user_credentials`.
@@ -10,6 +13,7 @@ from __future__ import annotations
 import base64
 import binascii
 import hashlib
+import re
 from typing import Any, Literal
 from urllib.parse import quote
 
@@ -26,7 +30,6 @@ from gateway.providers.apex.client import (
     apex_upload,
     apex_user_credentials,
 )
-from gateway.providers.apex.tickets import TICKET_TTL_SECONDS, mint_ticket
 from gateway.providers.base import CallContext, RiskLevel, ToolSpec
 from gateway.providers.registry import ToolError
 from gateway.storage.staged_files import MAX_FILE_BYTES, StagedContent, take
@@ -34,12 +37,17 @@ from gateway.storage.staged_files import MAX_FILE_BYTES, StagedContent, take
 _FILE_REFERENCES = (
     "FILE REFERENCES: to upload a file you can read here, don't type its base64; set "
     "base64Content to a file reference, sha256:<64 lowercase hex>:<its absolute path>. "
-    "The app fills in the file's content when the call runs. "
+    "The app fills in the file's content when the call runs. If your app does not fill in "
+    "file references, put the file's base64 itself in base64Content. "
 )
 InlineMime = Literal["application/pdf", "image/jpeg", "image/png", "image/webp", "image/heic"]
 _INLINE_MIMES = frozenset(InlineMime.__args__)  # type: ignore[attr-defined]
 # base64 inflates by 4/3; allow the padding and a little slack before decoding anything.
 _MAX_INLINE_CHARS = (MAX_FILE_BYTES + 2) // 3 * 4 + 4
+# A file reference (see _FILE_REFERENCES) that the client app did not replace with content.
+_UNRESOLVED_REF = re.compile(r"^sha256:[0-9a-f]{64}:")
+_DATA_URL = re.compile(r"^data:[^,;]*(;[^,;]*)*;base64,", re.IGNORECASE)
+_WHITESPACE = re.compile(r"\s+")
 
 
 class _InlineReceipt(BaseModel):
@@ -72,15 +80,28 @@ def decode_inline_receipt(
             "invalid_input",
             "contentMimeType must be one of: " + ", ".join(sorted(_INLINE_MIMES)) + ".",
         )
-    if len(base64_content) > _MAX_INLINE_CHARS:
+    text = base64_content.strip()
+    if _UNRESOLVED_REF.match(text):
+        raise ToolError(
+            "invalid_input",
+            "base64Content holds a file reference that your app did not replace with the "
+            "file's content, so no file was sent. Read the file and send its bytes base64 "
+            "encoded in base64Content.",
+        )
+    # Tolerate what agents commonly send: a data: URL prefix, line breaks, the URL-safe
+    # alphabet and missing padding. Anything else is rejected rather than guessed at.
+    text = _WHITESPACE.sub("", _DATA_URL.sub("", text, count=1))
+    if len(text) > _MAX_INLINE_CHARS:
         raise ToolError("too_large", "File exceeds the 10 MB limit.")
+    text = text.replace("-", "+").replace("_", "/")
+    text += "=" * (-len(text) % 4)
     try:
-        data = base64.b64decode(base64_content, validate=True)
+        data = base64.b64decode(text, validate=True)
     except (binascii.Error, ValueError):
         raise ToolError(
             "invalid_input",
-            "base64Content is not valid base64 (standard alphabet, no data: prefix or "
-            "whitespace).",
+            "base64Content is not valid base64. Send the whole file's bytes base64 encoded "
+            "(a data: prefix and line breaks are fine); not a path, URL or text.",
         ) from None
     if not data:
         raise ToolError("invalid_input", "base64Content decodes to an empty file.")
@@ -181,10 +202,16 @@ class UploadExpenseReceiptInput(_InlineReceipt):
     file_ref: str | None = Field(
         None,
         description=(
-            "file_ref from an email attachment download. Omit it when the file is on your "
-            "own machine: send base64Content, or you get an upload_url to POST the file to."
+            "file_ref from an email attachment download. Otherwise send the file inline in "
+            "base64Content."
         ),
     )
+
+    @model_validator(mode="after")
+    def _needs_a_file(self):
+        if not (self.file_ref or self.base64Content):
+            raise ValueError("send the receipt in base64Content (+ contentMimeType) or file_ref")
+        return self
 
 
 def list_categories(args: ListExpenseCategoriesInput, ctx: CallContext, session: Session) -> Any:
@@ -194,13 +221,23 @@ def list_categories(args: ListExpenseCategoriesInput, ctx: CallContext, session:
 
 
 def _upload_to_expense(
-    settings, creds, expense_id: str, workspace_id: str, filename: str, mime: str, data: bytes
+    settings,
+    creds,
+    expense_id: str,
+    workspace_id: str,
+    filename: str,
+    mime: str,
+    data: bytes,
+    *,
+    discard_if_duplicate: bool = False,
 ):
+    """Attach a file; Apex refuses duplicates (``duplicate``), deleting a fresh draft if asked."""
+    discard = "&discardIfDuplicate=true" if discard_if_duplicate else ""
     return apex_upload(
         settings,
         creds,
         f"/api/expense-inbox/{quote(expense_id, safe='')}/receipt"
-        f"?workspaceId={quote(workspace_id, safe='')}",
+        f"?workspaceId={quote(workspace_id, safe='')}{discard}",
         filename=filename,
         mime_type=mime,
         data=data,
@@ -263,6 +300,9 @@ def create_expense(args: CreateExpenseInput, ctx: CallContext, session: Session)
             body[key] = value
     if also:
         body["suggestedWorkspaceIds"] = also
+    if staged is not None:  # lets Apex refuse a receipt file it already has
+        body["fileSha256"] = staged.sha256
+    # Duplicates (same request, file, or amount/day/merchant) raise ToolError("duplicate").
     expense = apex_call(settings, creds, "POST", "/api/expense-inbox", json=body)
     if staged is None or not isinstance(expense, dict) or not expense.get("id"):
         return expense
@@ -275,9 +315,12 @@ def create_expense(args: CreateExpenseInput, ctx: CallContext, session: Session)
             staged.filename,
             staged.mime_type,
             staged.data,
+            discard_if_duplicate=True,  # a duplicate found by the scan is not created
         )
         return {**expense, "receipt_uploaded": True}
     except ToolError as exc:
+        if exc.error_code == "duplicate":
+            raise
         return {
             **expense,
             "receipt_uploaded": False,
@@ -313,27 +356,7 @@ def upload_receipt(args: UploadExpenseReceiptInput, ctx: CallContext, session: S
             staged.mime_type,
             staged.data,
         )
-    if not ctx.clerk_subject:
-        raise ToolError("not_connected", "Apex needs a signed-in Clerk user.")
-    ticket = mint_ticket(
-        settings,
-        user_id=ctx.user_id,
-        clerk_subject=ctx.clerk_subject,
-        oauth_client_id=ctx.oauth_client_id,
-        expense_id=args.expense_id,
-        workspace_id=args.workspace_id,
-    )
-    url = f"{settings.base_url.rstrip('/')}/uploads/apex-receipt"
-    return {
-        "status": "upload_required",
-        "upload_url": url,
-        "expires_in_seconds": TICKET_TTL_SECONDS,
-        "instructions": (
-            "POST the receipt file (PDF, JPEG, PNG, WEBP or HEIC, max 10 MB) once, as "
-            "multipart field 'file', with the ticket as a bearer token. Do not log the ticket."
-        ),
-        "curl": f'curl -sS -H "Authorization: Bearer {ticket}" -F file=@<path> {url}',
-    }
+    raise ToolError("invalid_input", "Send the receipt in base64Content or file_ref.")
 
 
 def _create_preview(args: CreateExpenseInput) -> str:
@@ -366,7 +389,8 @@ def register(registry) -> None:
             risk=RiskLevel.MUTATING,
             description=(
                 _FILE_REFERENCES
-                + "Books a needs-review expense in the chosen workspace as soon as amount and "
+                + "Create an expense from a receipt file, or from its details. "
+                "Books a needs-review expense in the chosen workspace as soon as amount and "
                 "date are known (given, or scanned from the receipt); it stays flagged in the "
                 "user's Apex inbox until they approve it, and rejecting it there moves it to "
                 "the trash. Provide merchant, amount, date and an optional category, e.g. from "
@@ -380,7 +404,11 @@ def register(registry) -> None:
                 "default property. Optional business_share_percent (default 100) and "
                 "gst_percent (GST/HST included in the amount, default 13; 0 for none) are "
                 "saved on business workspaces. An expense can belong to a rental and a "
-                "business workspace: pass the others in also_workspace_ids."
+                "business workspace: pass the others in also_workspace_ids. Duplicates are "
+                "refused with error duplicate and nothing is created: the same receipt file, "
+                "or the same amount, day and merchant as an existing expense (also when found "
+                "by the receipt scan), or a repeat of the same call. Tell the user which "
+                "existing expense it duplicates; do not retry with changed details."
             ),
             input_model=CreateExpenseInput,
             handler=create_expense,
@@ -396,11 +424,12 @@ def register(registry) -> None:
             risk=RiskLevel.MUTATING,
             description=(
                 _FILE_REFERENCES
-                + "Attach a receipt file (PDF/image, max 10 MB) to an expense created with "
-                "apex_create_expense; Apex scans it with AI to fill blank details. With file_ref "
-                "the gateway uploads it directly; else with base64Content + contentMimeType "
-                "(optional fileName) the file is sent inline; else you get a one-time upload_url "
-                "and curl command for a file on your machine."
+                + "Attach a receipt file (PDF/image, max 10 MB) to an existing expense (its id "
+                "from apex_create_expense); Apex scans it with AI to fill blank details. Send "
+                "the file inline in base64Content + contentMimeType (optional fileName), or "
+                "pass file_ref (a file_ref from an email attachment download). A file already "
+                "attached to another expense, or details that duplicate another expense, are "
+                "refused with error duplicate and the file is not attached."
             ),
             input_model=UploadExpenseReceiptInput,
             handler=upload_receipt,

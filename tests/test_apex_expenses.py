@@ -7,15 +7,11 @@ from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
-from fastapi import FastAPI
-from fastapi.testclient import TestClient
 
-from gateway.api import apex_uploads
 from gateway.audit.log import summarize_input
 from gateway.config import Settings
 from gateway.providers.apex import client as apex_client
 from gateway.providers.apex import expenses
-from gateway.providers.apex.tickets import mint_ticket, verify_ticket
 from gateway.providers.base import CallContext, RiskLevel, RiskTier
 from gateway.providers.registry import ToolError, ToolRegistry
 from gateway.storage import staged_files
@@ -135,7 +131,7 @@ def test_create_expense_from_receipt_alone_omits_scannable_fields(monkeypatch, c
         expenses.CreateExpenseInput(receipt_file_ref="ref", workspace_id="w1"), _ctx(), None
     )
     calls = _api(captured)
-    assert set(calls[0]["json"]) == {"externalRef", "workspaceId"}
+    assert set(calls[0]["json"]) == {"externalRef", "workspaceId", "fileSha256"}
     assert calls[1]["kind"] == "upload"
 
 
@@ -210,7 +206,9 @@ def test_create_expense_with_file_ref_uploads_receipt(monkeypatch, captured):
     out = expenses.create_expense(args, _ctx(), None)
     assert out["receipt_uploaded"] is True
     upload = _api(captured)[1]
-    assert upload["path"] == "/api/expense-inbox/exp%2F1/receipt?workspaceId=w1"
+    assert upload["path"] == (
+        "/api/expense-inbox/exp%2F1/receipt?workspaceId=w1&discardIfDuplicate=true"
+    )
     assert upload["data"] == b"%PDF"
 
 
@@ -233,40 +231,12 @@ def test_create_expense_reports_receipt_failure_without_losing_expense(monkeypat
     assert out["receipt_error"] == "provider_error"
 
 
-def test_upload_without_file_ref_returns_one_time_ticket(captured):
-    out = expenses.upload_receipt(
-        expenses.UploadExpenseReceiptInput(expense_id="e1", workspace_id="w1"), _ctx(), None
-    )
-    assert out["status"] == "upload_required"
-    assert out["upload_url"] == "http://gw.local/uploads/apex-receipt"
-    assert _api(captured) == []  # nothing sent to Apex yet
-    assert captured[0]["workspace_id"] == "w1"  # workspace validated when the ticket is issued
-
-
 def test_upload_with_file_ref_sends_workspace(monkeypatch, captured):
     staged = staged_files.StagedContent("r.pdf", "application/pdf", b"%PDF", "sha")
     monkeypatch.setattr(expenses, "take", lambda _s, _u, ref: staged)
     args = expenses.UploadExpenseReceiptInput(expense_id="e1", workspace_id="w1", file_ref="ref")
     expenses.upload_receipt(args, _ctx(), None)
     assert _api(captured)[0]["path"] == "/api/expense-inbox/e1/receipt?workspaceId=w1"
-
-
-def test_ticket_roundtrip_and_tamper():
-    settings = _settings()
-    uid = uuid.uuid4()
-    token = mint_ticket(
-        settings,
-        user_id=uid,
-        clerk_subject="u",
-        oauth_client_id="c",
-        expense_id="e1",
-        workspace_id="w1",
-    )
-    ticket = verify_ticket(settings, token)
-    assert ticket and ticket.user_id == uid and ticket.expense_id == "e1"
-    assert ticket.workspace_id == "w1"
-    assert verify_ticket(settings, token + "x") is None
-    assert verify_ticket(settings, "garbage") is None
 
 
 def test_audit_summaries_drop_free_text():
@@ -350,77 +320,6 @@ def test_stage_rejects_oversize():
     assert e.value.error_code == "too_large"
 
 
-# --- upload route -------------------------------------------------------------------------
-
-
-@pytest.fixture
-def route(monkeypatch):
-    app = FastAPI()
-    app.include_router(apex_uploads.router)
-    settings = _settings()
-    state = {"fresh": True, "uploads": [], "audits": []}
-    monkeypatch.setattr(apex_uploads, "get_settings", lambda: settings)
-
-    class _Scope:
-        def __enter__(self):
-            return None
-
-        def __exit__(self, *a):
-            return False
-
-    monkeypatch.setattr(apex_uploads, "session_scope", lambda: _Scope())
-    monkeypatch.setattr(apex_uploads, "consume_ticket", lambda *_: state["fresh"])
-    monkeypatch.setattr(apex_uploads, "_mint", lambda *a, **k: ("tok", "jti"))
-    monkeypatch.setattr(
-        apex_uploads,
-        "_upload_to_expense",
-        lambda s, c, eid, wid, name, mime, data: state["uploads"].append((eid, name, mime, data))
-        or {},
-    )
-    monkeypatch.setattr(apex_uploads, "record_audit", state["audits"].append)
-    ticket = mint_ticket(
-        settings,
-        user_id=uuid.uuid4(),
-        clerk_subject="u",
-        oauth_client_id="c",
-        expense_id="e1",
-        workspace_id="w1",
-    )
-    return TestClient(app), ticket, state
-
-
-def _post(client, ticket, mime="application/pdf", data=b"%PDF-1"):
-    headers = {"Authorization": f"Bearer {ticket}"} if ticket else {}
-    return client.post(
-        "/uploads/apex-receipt", headers=headers, files={"file": ("r.pdf", data, mime)}
-    )
-
-
-def test_route_uploads_with_valid_ticket_and_audits(route):
-    client, ticket, state = route
-    resp = _post(client, ticket)
-    assert resp.status_code == 200
-    assert state["uploads"] == [("e1", "r.pdf", "application/pdf", b"%PDF-1")]
-    audit = state["audits"][0]
-    assert audit.tool_name == "apex_upload_expense_receipt" and audit.result_status == "ok"
-
-
-def test_route_rejects_missing_bad_and_reused_tickets(route):
-    client, ticket, state = route
-    assert _post(client, None).status_code == 401
-    assert _post(client, ticket + "x").status_code == 401
-    state["fresh"] = False
-    assert _post(client, ticket).status_code == 401
-    assert state["uploads"] == []
-
-
-def test_route_rejects_bad_type_and_oversize(route):
-    client, ticket, _ = route
-    assert _post(client, ticket, mime="text/html").status_code == 415
-    big = b"0" * (staged_files.MAX_FILE_BYTES + 1)
-    assert _post(client, ticket, data=big).status_code == 413
-
-
 def test_apex_user_credentials_mints_without_workspace(monkeypatch):
     seen = {}
     monkeypatch.setattr(apex_client, "user_workspaces", lambda *a: [{"id": "w"}])
@@ -458,7 +357,9 @@ def test_create_expense_inline_pdf_uploads_receipt(monkeypatch, captured):
     out = expenses.create_expense(args, _ctx(), None)
     assert out["receipt_uploaded"] is True
     upload = _api(captured)[1]
-    assert upload["path"] == "/api/expense-inbox/exp%2F1/receipt?workspaceId=w1"
+    assert upload["path"] == (
+        "/api/expense-inbox/exp%2F1/receipt?workspaceId=w1&discardIfDuplicate=true"
+    )
     assert upload["data"] == b"%PDF-1.4 hi" and upload["filename"] == "r.pdf"
 
 
@@ -531,7 +432,7 @@ def test_inline_exactly_10mb_is_accepted(captured):
     assert len(_api(captured)[0]["data"]) == staged_files.MAX_FILE_BYTES
 
 
-@pytest.mark.parametrize("bad", ["not base64!!", "data:application/pdf;base64,AAAA", "AAA", "  "])
+@pytest.mark.parametrize("bad", ["not base64!!", "/Users/me/receipt.pdf", "A", "  "])
 def test_inline_invalid_base64_rejected(captured, bad):
     args = expenses.CreateExpenseInput(
         workspace_id="w1", base64Content=bad, contentMimeType="application/pdf"
@@ -552,3 +453,119 @@ def test_descriptions_start_with_file_references_sentence():
             "base64Content to a file reference, sha256:<64 lowercase hex>:<its absolute path>. "
             "The app fills in the file's content when the call runs."
         )
+
+
+def test_upload_requires_a_file():
+    with pytest.raises(ValueError):
+        expenses.UploadExpenseReceiptInput(expense_id="e1", workspace_id="w1")
+
+
+@pytest.mark.parametrize(
+    "encode",
+    [
+        lambda d: "data:application/pdf;base64," + base64.b64encode(d).decode(),
+        lambda d: "\n".join(base64.encodebytes(d).decode().split()),  # line-wrapped
+        lambda d: base64.urlsafe_b64encode(d).decode().rstrip("="),  # url-safe, unpadded
+    ],
+)
+def test_inline_accepts_common_base64_variants(captured, encode):
+    data = bytes(range(256)) * 3  # exercises + / and padding
+    args = expenses.UploadExpenseReceiptInput(
+        expense_id="e1",
+        workspace_id="w1",
+        base64Content=encode(data),
+        contentMimeType="application/pdf",
+    )
+    expenses.upload_receipt(args, _ctx(), None)
+    assert _api(captured)[0]["data"] == data
+
+
+@pytest.mark.parametrize("which", ["create", "upload"])
+def test_unfilled_file_reference_gets_a_clear_error(captured, which):
+    ref = "sha256:" + "ab" * 32 + ":/Users/me/Downloads/receipt.pdf"
+    common = {"workspace_id": "w1", "base64Content": ref, "contentMimeType": "application/pdf"}
+    with pytest.raises(ToolError) as err:
+        if which == "create":
+            expenses.create_expense(expenses.CreateExpenseInput(**common), _ctx(), None)
+        else:
+            args = expenses.UploadExpenseReceiptInput(expense_id="e1", **common)
+            expenses.upload_receipt(args, _ctx(), None)
+    assert err.value.error_code == "invalid_input"
+    assert "file reference" in str(err.value) and "no file was sent" in str(err.value)
+    assert _api(captured) == []  # no expense booked without its receipt
+
+
+def test_descriptions_say_inline_only():
+    registry = ToolRegistry()
+    expenses.register(registry)
+    for spec in registry._specs:
+        assert "upload_url" not in spec.description and "curl" not in spec.description
+
+
+# --- duplicates -------------------------------------------------------------------------
+
+
+def test_create_expense_sends_the_receipt_hash(monkeypatch, captured):
+    staged = staged_files.StagedContent("r.pdf", "application/pdf", b"%PDF", "f" * 64)
+    monkeypatch.setattr(expenses, "take", lambda *_: staged)
+    args = expenses.CreateExpenseInput(workspace_id="w1", receipt_file_ref="ref")
+    expenses.create_expense(args, _ctx(), None)
+    assert _api(captured)[0]["json"]["fileSha256"] == "f" * 64
+
+
+def test_create_expense_without_receipt_sends_no_hash(captured):
+    args = expenses.CreateExpenseInput(
+        merchant="HD", amount=5, date="2026-11-20", workspace_id="w1"
+    )
+    expenses.create_expense(args, _ctx(), None)
+    assert "fileSha256" not in _api(captured)[0]["json"]
+
+
+def test_duplicate_found_by_the_scan_is_reported_not_swallowed(monkeypatch, captured):
+    staged = staged_files.StagedContent("r.pdf", "application/pdf", b"%PDF", "s")
+    monkeypatch.setattr(expenses, "take", lambda *_: staged)
+
+    def duplicate(*a, **k):
+        raise ToolError("duplicate", "Duplicate expense, not created: ...")
+
+    monkeypatch.setattr(expenses, "apex_upload", duplicate)
+    args = expenses.CreateExpenseInput(workspace_id="w1", receipt_file_ref="ref")
+    with pytest.raises(ToolError) as err:
+        expenses.create_expense(args, _ctx(), None)
+    assert err.value.error_code == "duplicate"
+
+
+def test_apex_duplicate_body_maps_to_duplicate_code():
+    import httpx
+
+    body = {
+        "statusCode": 409,
+        "error": "duplicate_expense",
+        "message": "Duplicate expense, not created: the same amount, date and merchant "
+        "already exist as transaction tx-7 (Costco, 45.10, 2026-11-20).",
+        "duplicateOf": {"kind": "transaction", "id": "tx-7"},
+    }
+    response = httpx.Response(409, json=body, request=httpx.Request("POST", "http://a/x"))
+    with pytest.raises(ToolError) as err:
+        apex_client._raise_for_apex_status(response)
+    assert err.value.error_code == "duplicate"
+    assert str(err.value).startswith("Duplicate expense, not created")
+    assert "tx-7" in str(err.value)
+
+
+def test_other_conflicts_keep_the_generic_code():
+    import httpx
+
+    body = {"statusCode": 409, "message": "This item has already been reviewed."}
+    response = httpx.Response(409, json=body, request=httpx.Request("POST", "http://a/x"))
+    with pytest.raises(ToolError) as err:
+        apex_client._raise_for_apex_status(response)
+    assert err.value.error_code == "provider_error"
+
+
+def test_descriptions_explain_duplicates():
+    registry = ToolRegistry()
+    expenses.register(registry)
+    specs = {x.name: x for x in registry._specs}
+    for name in ("apex_create_expense", "apex_upload_expense_receipt"):
+        assert "error duplicate" in specs[name].description
