@@ -108,6 +108,7 @@ def test_apex_filter_registers_expected_apex_tools():
         "system_get_current_time",
         "apex_list_clients",
         "apex_list_timesheets",
+        "apex_revenue_summary",
         "apex_get_last_timesheet",
         "apex_create_invoice",
         "apex_create_timesheet",

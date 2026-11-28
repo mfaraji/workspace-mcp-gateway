@@ -416,6 +416,8 @@ def register(registry) -> None:
                 + _AMOUNTS
                 + " "
                 + _ANSWERING
+                + " Business revenue comes from invoices, not transactions: use "
+                "apex_revenue_summary for it."
                 + " Default exclusions (transfers, investment moves, income, budget-excluded "
                 "and hidden transactions in PERSONAL) are listed in interpretation.excluded and "
                 "their size in leftOut. The Apex query API does the arithmetic; never add up "
