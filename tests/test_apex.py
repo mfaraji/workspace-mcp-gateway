@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -278,6 +279,7 @@ def test_read_and_write_tools_registered_with_expected_risk():
     assert set(specs) == {
         "apex_list_clients",
         "apex_list_timesheets",
+        "apex_revenue_summary",
         "apex_get_last_timesheet",
         "apex_create_invoice",
         "apex_create_timesheet",
@@ -290,3 +292,81 @@ def test_read_and_write_tools_registered_with_expected_risk():
     assert specs["apex_list_clients"].risk is RiskLevel.READ
     assert specs["apex_create_invoice"].risk is RiskLevel.MUTATING
     assert specs["apex_update_timesheet"].risk is RiskLevel.MUTATING
+
+
+def test_revenue_summary_defaults_to_cad_for_every_client(monkeypatch):
+    seen = {}
+
+    def fake_creds(settings, ctx, *, scopes, workspace_id, capability):
+        seen["creds"] = (scopes, workspace_id, capability)
+        return SimpleNamespace(token="t", headers={})
+
+    def fake_call(settings, creds, method, path, *, params=None, json=None):
+        seen["call"] = (method, path, params)
+        return {"total": 1}
+
+    monkeypatch.setattr(read, "apex_credentials", fake_creds)
+    monkeypatch.setattr(read, "apex_call", fake_call)
+    monkeypatch.setattr(read, "get_settings", lambda: None)
+    args = read.RevenueSummaryInput(workspace_id="w1", period="this_year")
+    assert read.revenue_summary(args, None, None) == {"total": 1}
+    assert seen["creds"][1:] == ("w1", "invoicing")
+    assert seen["call"] == (
+        "GET",
+        "/api/invoices/revenue",
+        {"period": "this_year", "currency": "CAD", "basis": "paid"},
+    )
+
+
+def test_revenue_summary_passes_currency_range_and_client(monkeypatch):
+    from datetime import date
+
+    seen = {}
+    monkeypatch.setattr(
+        read, "apex_credentials", lambda *a, **k: SimpleNamespace(token="t", headers={})
+    )
+    monkeypatch.setattr(
+        read, "apex_call", lambda s, c, m, p, *, params=None, json=None: seen.update(params)
+    )
+    monkeypatch.setattr(read, "get_settings", lambda: None)
+    args = read.RevenueSummaryInput(
+        workspace_id="w1",
+        from_date=date(2026, 1, 1),
+        to_date=date(2026, 6, 30),
+        currency="separate",
+        basis="invoiced",
+        client_id="c1",
+    )
+    read.revenue_summary(args, None, None)
+    assert seen == {
+        "from": "2026-01-01",
+        "to": "2026-06-30",
+        "currency": "separate",
+        "basis": "invoiced",
+        "clientId": "c1",
+    }
+
+
+def test_revenue_summary_rejects_bad_input():
+    from datetime import date
+
+    with pytest.raises(ValueError):
+        read.RevenueSummaryInput(workspace_id="w1", currency="EUR")
+    with pytest.raises(ValueError):
+        read.RevenueSummaryInput(workspace_id="w1", to_date=date(2026, 1, 1))
+
+
+def test_revenue_audit_records_enums_and_ids_only():
+    from gateway.audit.log import summarize_input
+
+    out = summarize_input(
+        "apex_revenue_summary",
+        {
+            "workspace_id": "w1",
+            "period": "this_year",
+            "currency": "USD",
+            "from_date": "2026-01-01",
+        },
+    )
+    assert "w1" in str(out) and "USD" in str(out)
+    assert "2026-01-01" not in str(out)

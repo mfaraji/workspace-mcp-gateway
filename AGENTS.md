@@ -91,6 +91,14 @@ with Open WebUI's native tool-server UI:
   net of refunds, CAD; BUSINESS is the business share, RENTAL is allocated slices with
   capital and personal use kept out). The audit log records ids, presets and enums only,
   never payee/search text, tags, amounts or dates. `/mcp/apex-wealth` excludes these tools.
+- Business revenue (`apex_revenue_summary`, `providers/apex/read.py`) wraps Apex's
+  `GET /api/invoices/revenue` (scope `apex:invoicing.read`, capability `invoicing`): every
+  client of the workspace unless `client_id` is given, invoice subtotals before GST/HST,
+  `basis` paid (by payment date, Apex's revenue rule) or invoiced (sent+paid by issue date).
+  `currency` is CAD by default (USD invoices converted at the Bank of Canada rate on each
+  invoice's date), USD (everything converted to USD) or `separate` (each currency totalled
+  natively, no conversion). Apex does the conversion and totals; never the model or gateway.
+  Revenue is not in the transaction ledger, and timesheets only cover timesheet-billed clients.
 - Apex has no keys, no stored credentials and no default workspace. The user's Clerk
   token is audience-bound to the gateway and is **never forwarded** (MCP token
   passthrough is forbidden). For each call `gateway.providers.apex.client.apex_credentials`
