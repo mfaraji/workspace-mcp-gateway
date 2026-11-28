@@ -113,9 +113,18 @@ with Open WebUI's native tool-server UI:
   `business_share_percent` (default 100) and `gst_percent` (GST/HST included in the amount,
   default 13, 0 = none) are sent as `businessSharePercent`/`gstPercent` and saved on business
   workspaces (native or linked). Rejecting
-  in the inbox moves it to the Apex trash. LOW tier because the review is the human gate. Receipts arrive via `receipt_file_ref` (from the Gmail download) or
-  `apex_upload_expense_receipt`, which without a `file_ref` returns a signed single-use
-  ticket for `POST /uploads/apex-receipt` (bearer ticket, 10 min, never logged).
+  in the inbox moves it to the Apex trash. LOW tier because the review is the human gate. Receipts are only ever sent inline in the tool
+  call: `base64Content` + `contentMimeType` (a `data:` prefix, line breaks, URL-safe alphabet
+  and missing padding are tolerated) or a `file_ref`/`receipt_file_ref` from the Gmail
+  download, either when creating the expense or via `apex_upload_expense_receipt` to attach to
+  an existing one. There is no upload endpoint or ticket. A `sha256:<hex>:<path>` file reference
+  the client app did not fill in gets a clear `invalid_input` (no expense is booked).
+  Apex refuses duplicate expenses with 409 `duplicate_expense`, surfaced as error code
+  `duplicate` (Apex's message names the existing item): the same `externalRef` (a repeated
+  call), the same receipt file (the gateway sends `fileSha256` on create), or the same amount,
+  UTC day and matching merchant as an open inbox draft or a non-trashed transaction. A
+  receipt-only create is checked again after the scan (`discardIfDuplicate=true` on the
+  upload deletes the fresh draft), so a duplicate is never created.
 - Every workspace-scoped Apex tool takes a required `workspace_id` (from
   `apex_list_workspaces` / `apex_wealth_list_workspaces`). A tool is *permitted* when
   one of the caller's Apex workspaces has its `ToolSpec.required_capability`

@@ -17,7 +17,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from gateway.crypto.tokens import get_cipher
-from gateway.db.models import StagedFile, UsedUploadTicket
+from gateway.db.models import StagedFile
 
 MAX_FILE_BYTES = 10 * 1024 * 1024  # matches the Apex receipt upload limit
 STAGED_TTL = timedelta(minutes=15)
@@ -36,9 +36,7 @@ def _now() -> datetime:
 
 
 def purge_expired(session: Session) -> None:
-    now = _now()
-    session.execute(delete(StagedFile).where(StagedFile.expires_at < now))
-    session.execute(delete(UsedUploadTicket).where(UsedUploadTicket.expires_at < now))
+    session.execute(delete(StagedFile).where(StagedFile.expires_at < _now()))
 
 
 def stage(
@@ -88,16 +86,3 @@ def take(session: Session, user_id: uuid.UUID, file_ref: str) -> StagedContent:
     session.delete(row)
     session.flush()
     return result
-
-
-def consume_ticket(session: Session, jti: str, expires_at: datetime) -> bool:
-    """Mark an upload ticket used; ``False`` when it was already consumed."""
-    from sqlalchemy.dialects.postgresql import insert
-
-    purge_expired(session)
-    result = session.execute(
-        insert(UsedUploadTicket)
-        .values(jti=jti, expires_at=expires_at)
-        .on_conflict_do_nothing(index_elements=["jti"])
-    )
-    return result.rowcount == 1
