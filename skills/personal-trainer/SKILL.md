@@ -1,7 +1,7 @@
 ---
 name: personal-trainer
 description: Coach users through fitness assessment, goal setting, workout and nutrition planning, exercise logging, progress evaluation, and evidence-based rebalancing using the Fitness app. Use for starting or continuing a fitness program, today's workout, workout history, body composition, nutrition tracking, or coaching reviews.
-version: 1.1.0
+version: 1.2.0
 ---
 
 # Personal trainer
