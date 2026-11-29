@@ -70,7 +70,7 @@ class Settings(BaseSettings):
     # OAuth clients that identify themselves with a client-ID metadata document (the
     # client_id is an https URL, e.g. Claude Code) are trusted only from these hosts
     # (comma-separated). The consent page fetches the document to validate the redirect.
-    cimd_allowed_hosts: str = "claude.ai"
+    cimd_allowed_hosts: str = "claude.ai,chatgpt.com"
 
     # Deprecated and ignored; development also requires OAuth.
     dev_trust_all_origins: bool = False

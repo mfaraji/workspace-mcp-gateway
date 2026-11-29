@@ -285,3 +285,34 @@ def test_browser_config_identifies_shared_resource(env, monkeypatch):
     assert json.loads(consent.browser_config(request).body)["shared_resources"] == [
         settings.base_url + "/mcp/finance"
     ]
+
+
+def test_cimd_client_hosts_include_chatgpt_and_reject_others(monkeypatch):
+    from fastapi import HTTPException
+
+    from gateway.access import consent
+    from gateway.config import Settings
+
+    document = {"client_id": "https://chatgpt.com/oauth/abc/client.json"}
+    monkeypatch.setattr(consent, "_cimd_cache", {})
+
+    class FakeClient:
+        def __init__(self, **_):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return False
+
+        def get(self, url, **_):
+            import httpx
+
+            return httpx.Response(200, json=document, request=httpx.Request("GET", url))
+
+    monkeypatch.setattr(consent.httpx, "Client", FakeClient)
+    settings = Settings()
+    assert consent._cimd_document(settings, document["client_id"]) == document
+    with pytest.raises(HTTPException):
+        consent._cimd_document(settings, "https://evil.example/client.json")

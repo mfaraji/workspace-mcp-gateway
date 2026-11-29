@@ -8,10 +8,38 @@ function fail(error) {
   status.textContent = error.message || 'Unable to load this connection. Return to your client and try again.';
   status.classList.add('error');
 }
+const TOOL_CHECKS='#tools input.tool-check';
 function summary() {
-  const selected = [...document.querySelectorAll('#tools input:checked')];
+  const selected = [...document.querySelectorAll(`${TOOL_CHECKS}:checked`)];
   const reads = selected.filter(i => i.dataset.risk === 'read').length;
   document.querySelector('#summary').textContent = `${reads} read tools · ${selected.length - reads} write tools selected`;
+}
+// Read / Write / Delete buckets; a tool is a delete when its action verb is delete or trash.
+function bucketOf(tool) {
+  if (tool.risk === 'read') return 'read';
+  return /(^|_)(delete|trash)(_|$)/.test(tool.name) ? 'delete' : 'write';
+}
+const BUCKETS = [['read','Read'],['write','Write'],['delete','Delete']];
+function syncAggregate(box, checks) {
+  const on = checks.filter(c => c.checked).length;
+  box.checked = checks.length > 0 && on === checks.length;
+  box.indeterminate = on > 0 && on < checks.length;
+}
+function syncAggregates() {
+  for (const box of document.querySelectorAll('#tools input.bucket-check')) {
+    syncAggregate(box, [...box.closest('.bucket').querySelectorAll('input.tool-check')]);
+  }
+  const all = document.querySelector('#select-all');
+  if (all) syncAggregate(all, [...document.querySelectorAll(TOOL_CHECKS)]);
+  summary();
+}
+function aggregateBox(label, onToggle) {
+  const row = document.createElement('label'); row.className = 'bucket-head';
+  const box = document.createElement('input'); box.type = 'checkbox';
+  box.onchange = () => { onToggle(box.checked); syncAggregates(); };
+  const text = document.createElement('span'); text.textContent = label;
+  row.append(box, text);
+  return {row, box};
 }
 async function api(path, body) {
   const token = await clerk.session.getToken();
@@ -23,6 +51,12 @@ async function api(path, body) {
 }
 function renderTools() {
   const root = document.querySelector('#tools'); root.replaceChildren(); root.setAttribute('aria-busy','false');
+  if (context.connectors.some(c => c.access_mode !== 'authenticated_shared' && c.tools.length)) {
+    const {row, box} = aggregateBox('Select all permissions', on => {
+      document.querySelectorAll(TOOL_CHECKS).forEach(i => { i.checked = on; });
+    });
+    box.id = 'select-all'; row.classList.add('select-all'); root.append(row);
+  }
   for (const connector of context.connectors) {
     const group = document.createElement('fieldset');
     const legend = document.createElement('legend'); legend.textContent = connector.name; group.append(legend);
@@ -30,28 +64,32 @@ function renderTools() {
       const note=document.createElement('p');note.textContent='Available to signed-in users';
       group.append(note);root.append(group);continue;
     }
-    const actions = document.createElement('div'); actions.className = 'group-actions';
-    const read = document.createElement('button'); read.type='button'; read.textContent='Select read tools';
-    read.onclick=()=>{group.querySelectorAll('input').forEach(i=>i.checked=i.dataset.risk==='read');summary();};
-    const clear = document.createElement('button'); clear.type='button'; clear.textContent='Clear selection';
-    clear.onclick=()=>{group.querySelectorAll('input').forEach(i=>i.checked=false);summary();};
-    actions.append(read,clear);group.append(actions);
-    for (const tool of connector.tools) {
-      const label=document.createElement('label');label.className='tool';
-      const checkbox=document.createElement('input');checkbox.type='checkbox';checkbox.value=tool.name;
-      checkbox.dataset.risk=tool.risk;checkbox.checked=context.tools.includes(tool.name);checkbox.onchange=summary;
-      const copy=document.createElement('span');copy.className='tool-copy';
-      const top=document.createElement('span');top.className='tool-top';
-      const title=document.createElement('span');title.className='tool-name';
-      title.textContent=tool.name.replace(/^(telegram_|google_calendar_|google_tasks_|google_gmail_|google_drive_|apex_wealth_|apex_transactions_|apex_|recipes_|finance_)/,'').replaceAll('_',' ').replace(/^./,c=>c.toUpperCase());
-      const risk=document.createElement('span');risk.className=`risk${tool.risk==='read'?'':' write'}`;risk.textContent=tool.risk==='read'?'Read':'Write';
-      const description=document.createElement('span');description.className='tool-description';description.textContent=tool.description;
-      const code=document.createElement('span');code.className='tool-code';code.textContent=tool.name;
-      top.append(title,risk);copy.append(top,description,code);label.append(checkbox,copy);group.append(label);
+    for (const [key, title] of BUCKETS) {
+      const tools = connector.tools.filter(t => bucketOf(t) === key);
+      if (!tools.length) continue;
+      const bucket = document.createElement('div'); bucket.className = `bucket bucket-${key}`;
+      const {row, box} = aggregateBox(`${title} (${tools.length})`, on => {
+        bucket.querySelectorAll('input.tool-check').forEach(i => { i.checked = on; });
+      });
+      box.classList.add('bucket-check'); bucket.append(row);
+      for (const tool of tools) {
+        const label=document.createElement('label');label.className='tool';
+        const checkbox=document.createElement('input');checkbox.type='checkbox';checkbox.value=tool.name;checkbox.className='tool-check';
+        checkbox.dataset.risk=tool.risk;checkbox.checked=context.tools.includes(tool.name);checkbox.onchange=syncAggregates;
+        const copy=document.createElement('span');copy.className='tool-copy';
+        const top=document.createElement('span');top.className='tool-top';
+        const name=document.createElement('span');name.className='tool-name';
+        name.textContent=tool.name.replace(/^(telegram_|google_calendar_|google_tasks_|google_gmail_|google_drive_|apex_wealth_|apex_transactions_|apex_|recipes_|finance_|wger_)/,'').replaceAll('_',' ').replace(/^./,c=>c.toUpperCase());
+        const risk=document.createElement('span');risk.className=`risk${tool.risk==='read'?'':' write'}`;risk.textContent=key==='delete'?'Delete':tool.risk==='read'?'Read':'Write';
+        const description=document.createElement('span');description.className='tool-description';description.textContent=tool.description;
+        const code=document.createElement('span');code.className='tool-code';code.textContent=tool.name;
+        top.append(name,risk);copy.append(top,description,code);label.append(checkbox,copy);bucket.append(label);
+      }
+      group.append(bucket);
     }
     root.append(group);
   }
-  summary();
+  syncAggregates();
 }
 async function start() {
   for (const key of ['client_id','redirect_uri','scope','resource','state','code_challenge','code_challenge_method']) {
@@ -126,7 +164,7 @@ form.addEventListener('submit',async event=>{
   try {
     if (consented) {
       status.textContent='Saving permissions and returning to your client…';
-      await api('/api/consent/approve',{intent:context.intent,tools:[...document.querySelectorAll('#tools input:checked')].map(i=>i.value)});
+      await api('/api/consent/approve',{intent:context.intent,tools:[...document.querySelectorAll(`${TOOL_CHECKS}:checked`)].map(i=>i.value)});
     }
     submitToClerk(consented);
   } catch(error) {fail(error);busy=false;allow.disabled=false;deny.disabled=false;}

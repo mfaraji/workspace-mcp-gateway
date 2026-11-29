@@ -16,4 +16,4 @@
 .account-sharing{flex-basis:100%;order:3}
 .sharing-panel{flex-basis:100%;order:4;display:grid;gap:8px;padding-top:8px;border-top:1px solid var(--line)}
 .label-list{display:grid;gap:4px;max-height:160px;overflow:auto;padding-inline-start:22px}
-.label-choice,.mode-choice{font-size:12px}.tier{margin-inline-start:auto;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--text);padding:2px 6px;font-size:10px}
+.label-choice,.mode-choice{font-size:12px}.tier{margin-inline-start:auto;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--text);padding:2px 6px;font-size:10px}.bucket{margin:0 0 14px}.bucket-head{display:flex;align-items:center;gap:10px;font-size:11px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;color:var(--muted);cursor:pointer;padding:6px 2px;border-bottom:1px solid var(--line)}.bucket-head input{accent-color:var(--accent);width:16px;height:16px;margin:0}.select-all{padding:12px 15px;margin:4px 0 10px;border:1px solid var(--line);border-radius:11px;background:var(--soft);color:var(--text);font-size:12px;text-transform:none;letter-spacing:0}
