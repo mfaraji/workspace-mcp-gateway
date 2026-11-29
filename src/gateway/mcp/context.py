@@ -21,6 +21,7 @@ import anyio
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from gateway.config import Settings
+from gateway.identity.api_key import resolve_api_key
 from gateway.identity.models import AuthenticatedUser, IdentityError
 from gateway.identity.resolver import resolve_identity
 
@@ -55,14 +56,20 @@ class IdentityMiddleware:
             return
 
         headers = {k.decode("latin-1"): v.decode("latin-1") for k, v in scope.get("headers", [])}
-        try:
-            auth = await anyio.to_thread.run_sync(
-                lambda: resolve_identity(
-                    headers,
-                    self.settings,
-                    oauth_resource=f"{self.settings.base_url.rstrip('/')}{self.resource}",
-                )
+
+        def resolve() -> AuthenticatedUser:
+            # The static web-search key is honored on /mcp/web only; anything else is OAuth.
+            keyed = resolve_api_key(headers, self.settings, self.resource)
+            if keyed is not None:
+                return keyed
+            return resolve_identity(
+                headers,
+                self.settings,
+                oauth_resource=f"{self.settings.base_url.rstrip('/')}{self.resource}",
             )
+
+        try:
+            auth = await anyio.to_thread.run_sync(resolve)
         except IdentityError as exc:
             await _send_401(send, str(exc), self.settings, self.resource)
             return

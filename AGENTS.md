@@ -186,6 +186,12 @@ with Open WebUI's native tool-server UI:
   logs and errors, never by value; the audit whitelist records `depth`/`max_results` only. Searches
   are cached in memory for 6 hours (never persisted). Docker only passes the env vars listed in
   `docker-compose.yml`, so add any new setting there too. See the README ("Web search tokens").
+  `/mcp/web` also accepts one optional static bearer key (`WEB_SEARCH_MCP_API_KEY`, >= 32 chars) so
+  Open WebUI can use it without per-user OAuth or a consent page: `identity/api_key.py` honors it
+  only when the mount resource is exactly `/mcp/web` (constant-time compare, never logged), it maps
+  to the fixed identity `service:web-search-key` (`source="api_key"`), and
+  `access.policy.tool_allowed` lets that identity use only `system_get_current_time` and tools of
+  the `web` connector. Do not extend the key to any other mount or connector.
 - `/mcp/recipes` registers `system_get_current_time` plus `recipes_*` tools
   (get/list/search/save/update/delete plus add/delete feedback) backed by Couchbase Capella. Capella is
   optional: without `CAPELLA_*` settings the tools return
@@ -193,7 +199,7 @@ with Open WebUI's native tool-server UI:
   `docs/recipes-capella.md`.
 
 Mount every MCP app behind `IdentityMiddleware`, requiring verified Clerk OAuth
-with resource audience and client identifier. Legacy headers and static tokens are rejected. Do not create separate
+with resource audience and client identifier. Legacy headers and static tokens are rejected (the one exception is the optional `/mcp/web` key below). Do not create separate
 backend services for Calendar/Drive/Tasks just to support product selection.
 
 ## Layout
@@ -344,7 +350,8 @@ Client grants are owner-scoped and OAuth-client-scoped explicit tool allowlists.
 Every connector keeps its own `/mcp/<slug>` mount; `/mcp` remains compatible.
 Filter discovery and enforce grants in the uniform pipeline before confirmation.
 Only the interactive browser session may manage grants (with CSRF protection).
-New tools are denied until selected. Never reintroduce key/header authentication.
+New tools are denied until selected. Never reintroduce key/header authentication, except the single
+narrow exception for the shared web-search mount (`WEB_SEARCH_MCP_API_KEY`, `identity/api_key.py`).
 
 ## Connector access modes
 

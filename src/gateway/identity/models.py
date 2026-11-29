@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal
 
-IdentitySource = Literal["header", "token", "oauth"]
+IdentitySource = Literal["header", "token", "oauth", "api_key"]
 
 
 @dataclass(frozen=True)
@@ -14,7 +14,8 @@ class AuthenticatedUser:
 
     ``source`` records how the caller authenticated: ``"header"`` for the trusted
     Open WebUI header path, ``"token"`` for a static client bearer token,
-    or ``"oauth"`` for a linked Clerk identity.
+    ``"oauth"`` for a linked Clerk identity, or ``"api_key"`` for the fixed service identity
+    behind the web-search mount's static key (see ``identity/api_key.py``).
     """
 
     external_user_id: str

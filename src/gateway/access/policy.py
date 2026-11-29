@@ -165,6 +165,10 @@ def tool_allowed(spec: ToolSpec, auth: AuthenticatedUser, granted: set[str]) -> 
     """Common decision after OAuth middleware validates token scope and audience."""
     if spec.name == "system_get_current_time":
         return True
+    if auth.source == "api_key":
+        # The web-search static key: only the web connector's (shared, READ-only) tools.
+        connector = by_spec(spec)
+        return connector is not None and connector.slug == "web" and is_shared(spec)
     if auth.source != "oauth" or not auth.oauth_client_id:
         return False
     return is_shared(spec) or spec.name in granted

@@ -72,6 +72,9 @@ class Settings(BaseSettings):
     # Clerk user ids (comma-separated) who may manage the shared web-search token pool on
     # /connections. Empty means nobody can; env-configured tokens still work.
     gateway_admin_subjects: str = ""
+    # Optional static bearer key accepted ONLY on /mcp/web (shared, read-only). Lets Open WebUI
+    # call the universal search tools without per-user OAuth. Unset or under 32 characters = off.
+    web_search_mcp_api_key: SecretStr | None = None
 
     token_encryption_key: str
 

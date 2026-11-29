@@ -458,6 +458,23 @@ Usage is counted per token per UTC month and a token is skipped *before* it woul
 `WEB_SEARCH_BACKUP_MONTHLY_LIMIT` for backups, 0 = no cap). Logger `gateway.web_search` records
 every state change, every failover and one usage line per token per day, by nickname only.
 
+### Connecting with an API key (no sign-in)
+
+Web search is the same for everyone and read-only, so a client such as Open WebUI can call
+`/mcp/web` with one static bearer key instead of per-user OAuth. There is no sign-in, consent or
+permission page on this path. The key is accepted on `/mcp/web` only (any other mount ignores it
+and requires OAuth), and it can use only `web_search` and `fetch_page`.
+
+```bash
+python -c "import secrets; print('wsk_' + secrets.token_urlsafe(32))"   # at least 32 characters
+# put it in .env as WEB_SEARCH_MCP_API_KEY=..., then: docker compose up -d
+```
+
+In Open WebUI add an MCP tool server with URL `<BASE_URL>/mcp/web`, Auth **Bearer**, and the key,
+and give it public access. Rotate the key by changing it in `.env` and recreating the container.
+All key calls are audited as one service identity (`auth_source=api_key`). OAuth clients keep
+working on the same mount; leave `WEB_SEARCH_MCP_API_KEY` empty to disable the key.
+
 ## Connections page
 
 Sign in at `/connections` to see every connector, whether you have connected it, the linked account, and its `/mcp/<slug>` URL. Cards offer Connect/Disconnect (Google), Add API key (Apex) Connect bot (Telegram) and Connect (wger API key) using the existing endpoints. Client tool permissions stay at `/access`.
