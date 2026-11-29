@@ -142,7 +142,7 @@ Google OAuth app in testing mode until it passes Google verification.
 - `http://127.0.0.1:8000/mcp/apex-wealth`
 - `http://127.0.0.1:8000/mcp/apex-transactions` (alias of `/mcp/apex`, kept for existing clients)
 - `http://127.0.0.1:8000/mcp/telegram`
-- `http://127.0.0.1:8000/mcp/wger`
+- `http://127.0.0.1:8000/mcp/fitness` (`/mcp/wger` is a hidden alias of it)
 - `http://127.0.0.1:8000/mcp/finance`
 - `http://127.0.0.1:8000/mcp/recipes`
 
@@ -208,7 +208,8 @@ Private Telegram settings routes use the same trusted headers as MCP:
 - `POST /api/telegram/destinations`
 - `POST` / `DELETE /api/telegram/destinations/{alias}`
 
-Fitness (`/mcp/wger`) exposes `system_get_current_time` plus 87 `wger_*` tools backed by a
+Fitness (`/mcp/fitness`; `/mcp/wger` still serves the same tools) exposes
+`system_get_current_time` plus 87 `fitness_*` tools backed by a
 [wger](https://wger.de) server (`WGER_BASE_URL`, default wger.de): workout logs and sessions,
 routines, body weight and measurements, the food diary and training analytics. Each user pastes
 their own wger API key on `/connections`; it is validated, encrypted and never reaches the

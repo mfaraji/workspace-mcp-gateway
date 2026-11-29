@@ -190,18 +190,18 @@ def test_telegram_status(monkeypatch):
 
 def test_wger_status_offers_an_api_key_and_shows_the_wger_username(monkeypatch):
     monkeypatch.setattr(connections, "get_api_key_connection", lambda *_: None)
-    assert _status("wger") == {"status": "not_connected", "account": None, "action": "api_key"}
+    assert _status("fitness") == {"status": "not_connected", "account": None, "action": "api_key"}
     monkeypatch.setattr(
         connections,
         "get_api_key_connection",
         lambda *_: SimpleNamespace(connection_metadata={"username": "ann"}),
     )
-    assert _status("wger") == {"status": "connected", "account": "ann", "action": "api_key"}
+    assert _status("fitness") == {"status": "connected", "account": "ann", "action": "api_key"}
     # A key stored before the username was recorded still shows as connected.
     monkeypatch.setattr(
         connections, "get_api_key_connection", lambda *_: SimpleNamespace(connection_metadata=None)
     )
-    assert _status("wger")["account"] == "API key"
+    assert _status("fitness")["account"] == "API key"
 
 
 def test_root_redirects_to_connections():

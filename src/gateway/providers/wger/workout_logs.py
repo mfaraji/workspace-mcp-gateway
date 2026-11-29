@@ -24,7 +24,7 @@ Iteration = Annotated[int, Field(ge=1, le=1000)]
 
 _PLAN_HELP = (
     "Links a set to the routine it was performed from (ids come from "
-    "wger_get_workout_for_date). Without them the set is logged as freestanding work."
+    "fitness_get_workout_for_date). Without them the set is logged as freestanding work."
 )
 
 
@@ -63,7 +63,9 @@ class LogSetInput(BaseModel):
     rest_target: Rest | None = Field(None, description="Prescribed rest in seconds.")
     session_id: UUID | None = Field(
         None,
-        description="Workout session id (wger_list_workout_sessions); wger opens one if omitted.",
+        description=(
+            "Workout session id (fitness_list_workout_sessions); wger opens one if omitted."
+        ),
     )
     notes: str | None = Field(None, max_length=1000, description="Free-text note for this set.")
 
@@ -76,7 +78,7 @@ class ListLogsInput(BaseModel):
 
 
 class LogIdInput(BaseModel):
-    log_id: UUID = Field(..., description="Workout log id (from wger_log_set or the list).")
+    log_id: UUID = Field(..., description="Workout log id (from fitness_log_set or the list).")
 
 
 class UpdateLogInput(LogIdInput):
@@ -111,7 +113,7 @@ def _present(row: Any) -> Any:
 
 def log_set(args: LogSetInput, ctx: CallContext, session: Session) -> Any:
     if args.slot_entry_id is not None and args.routine_id is None:
-        c.invalid("slot_entry_id needs routine_id; both come from wger_get_workout_for_date")
+        c.invalid("slot_entry_id needs routine_id; both come from fitness_get_workout_for_date")
     w = c.api(ctx, session)
     unit = args.weight_unit or c.profile_weight_unit(w)
     created = w.post(
@@ -188,9 +190,9 @@ def register(registry) -> None:
         registry,
         "log_set",
         "Log one performed set (exercise, reps, weight). It only inserts: to fix a set use "
-        "wger_update_workout_log with the returned id, or a second row is created. "
+        "fitness_update_workout_log with the returned id, or a second row is created. "
         "weight_unit follows the user's wger profile when omitted. Pass routine_id, "
-        "slot_entry_id and iteration (from wger_get_workout_for_date) to attach the set to "
+        "slot_entry_id and iteration (from fitness_get_workout_for_date) to attach the set to "
         "its plan. For a substitution pass the exercise actually performed as exercise_id "
         "and still point the plan ids at the planned slot. Set reps_unit for timed or "
         "distance sets, otherwise a plank is stored as 60 repetitions.",

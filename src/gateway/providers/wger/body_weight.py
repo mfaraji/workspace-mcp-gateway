@@ -18,7 +18,7 @@ BodyWeight = Annotated[float, Field(gt=0, le=c.MEASUREMENT_MAX)]
 class LogBodyWeightInput(BaseModel):
     weight: BodyWeight = Field(
         ...,
-        description="Body weight in the unit of the user's wger profile (see wger_get_profile).",
+        description="Body weight in the unit of the user's wger profile (see fitness_get_profile).",
     )
     when: date | datetime | None = Field(
         None, description="When it was measured. A bare date lands at 12:00; omitted means now."
@@ -32,7 +32,9 @@ class BodyWeightHistoryInput(BaseModel):
 
 
 class EntryIdInput(BaseModel):
-    entry_id: UUID = Field(..., description="Body weight entry id (wger_get_body_weight_history).")
+    entry_id: UUID = Field(
+        ..., description="Body weight entry id (fitness_get_body_weight_history)."
+    )
 
 
 class UpdateBodyWeightInput(EntryIdInput):

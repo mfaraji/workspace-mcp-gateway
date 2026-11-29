@@ -39,7 +39,9 @@ class CreateCategoryInput(BaseModel):
 
 
 class CategoryIdInput(BaseModel):
-    category_id: UUID = Field(..., description="Category id from wger_list_measurement_categories.")
+    category_id: UUID = Field(
+        ..., description="Category id from fitness_list_measurement_categories."
+    )
 
 
 class UpdateCategoryInput(CategoryIdInput):

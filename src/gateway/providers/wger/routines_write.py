@@ -34,7 +34,7 @@ class CreateRoutineInput(BaseModel):
 
 
 class RoutineIdInput(BaseModel):
-    routine_id: int = Field(..., ge=1, description="Routine id from wger_list_routines.")
+    routine_id: int = Field(..., ge=1, description="Routine id from fitness_list_routines.")
 
 
 class UpdateRoutineInput(RoutineIdInput):
@@ -57,7 +57,7 @@ class AddDayInput(RoutineIdInput):
 
 
 class DayIdInput(BaseModel):
-    day_id: int = Field(..., ge=1, description="Routine day id from wger_list_routine_days.")
+    day_id: int = Field(..., ge=1, description="Routine day id from fitness_list_routine_days.")
 
 
 class UpdateDayInput(DayIdInput):
@@ -73,7 +73,7 @@ class AddSlotInput(DayIdInput):
 
 
 class SlotIdInput(BaseModel):
-    slot_id: int = Field(..., ge=1, description="Slot id from wger_list_slots.")
+    slot_id: int = Field(..., ge=1, description="Slot id from fitness_list_slots.")
 
 
 class UpdateSlotInput(SlotIdInput):
@@ -82,7 +82,7 @@ class UpdateSlotInput(SlotIdInput):
 
 
 class AttachExerciseInput(SlotIdInput):
-    exercise_id: int = Field(..., ge=1, description="Exercise id from wger_search_exercises.")
+    exercise_id: int = Field(..., ge=1, description="Exercise id from fitness_search_exercises.")
     entry_type: EntryType | None = Field(None, description="Kind of set; default 'normal'.")
     reps_unit: c.RepetitionUnit | None = Field(None, description="What reps count; default reps.")
     weight_unit: c.WeightUnit | None = Field(None, description="'kg' or 'lb'.")
@@ -90,7 +90,9 @@ class AttachExerciseInput(SlotIdInput):
 
 
 class SlotEntryIdInput(BaseModel):
-    slot_entry_id: int = Field(..., ge=1, description="Slot entry id from wger_list_slot_entries.")
+    slot_entry_id: int = Field(
+        ..., ge=1, description="Slot entry id from fitness_list_slot_entries."
+    )
 
 
 class UpdateSlotEntryInput(SlotEntryIdInput):
@@ -113,7 +115,7 @@ class SetConfigInput(SlotEntryIdInput):
 
 
 class ConfigRef(BaseModel):
-    config_id: int = Field(..., ge=1, description="Config id from wger_list_slot_entry_configs.")
+    config_id: int = Field(..., ge=1, description="Config id from fitness_list_slot_entry_configs.")
     kind: c.ConfigKind = Field(..., description="Which kind of config it is.")
     maximum: bool = Field(False, description="True if it is the upper end of a range.")
 
@@ -127,7 +129,7 @@ class UpdateConfigInput(ConfigRef):
 
 
 class AddExerciseWithSetsInput(DayIdInput):
-    exercise_id: int = Field(..., ge=1, description="Exercise id from wger_search_exercises.")
+    exercise_id: int = Field(..., ge=1, description="Exercise id from fitness_search_exercises.")
     sets: int = Field(..., ge=1, le=50, description="Number of sets.")
     reps: float = Field(..., gt=0, le=9999, description="Reps per set (or seconds etc.).")
     max_reps: float | None = Field(None, gt=0, le=9999, description="Top of a rep range.")
@@ -371,8 +373,8 @@ def register(registry) -> None:
     add(
         registry,
         "create_routine",
-        "Create an empty training routine. Add days with wger_add_routine_day, then exercises "
-        "with wger_add_exercise_with_sets.",
+        "Create an empty training routine. Add days with fitness_add_routine_day, then exercises "
+        "with fitness_add_exercise_with_sets.",
         CreateRoutineInput,
         create_routine,
         write=True,
@@ -420,7 +422,7 @@ def register(registry) -> None:
     add(
         registry,
         "add_slot_to_day",
-        "Add an empty slot (exercise group) to a day. Prefer wger_add_exercise_with_sets, "
+        "Add an empty slot (exercise group) to a day. Prefer fitness_add_exercise_with_sets, "
         "which also creates the slot.",
         AddSlotInput,
         add_slot_to_day,
@@ -446,7 +448,7 @@ def register(registry) -> None:
         registry,
         "attach_exercise_to_slot",
         "Put an exercise into an existing slot (two exercises in one slot make a superset). "
-        "Then set its prescription with wger_set_slot_entry_config.",
+        "Then set its prescription with fitness_set_slot_entry_config.",
         AttachExerciseInput,
         attach_exercise_to_slot,
         write=True,
@@ -472,7 +474,7 @@ def register(registry) -> None:
         "set_slot_entry_config",
         "Set one prescription value of a slot entry: sets, repetitions, weight, rir or rest, "
         "for a routine iteration. maximum=true sets the top of a range. Creates a new config: "
-        "to change an existing one use wger_update_slot_entry_config.",
+        "to change an existing one use fitness_update_slot_entry_config.",
         SetConfigInput,
         set_slot_entry_config,
         write=True,
@@ -480,7 +482,7 @@ def register(registry) -> None:
     add(
         registry,
         "update_slot_entry_config",
-        "Change an existing prescription value (id from wger_list_slot_entry_configs). Only "
+        "Change an existing prescription value (id from fitness_list_slot_entry_configs). Only "
         "the fields you pass change.",
         UpdateConfigInput,
         update_slot_entry_config,

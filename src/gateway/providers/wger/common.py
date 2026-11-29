@@ -194,7 +194,7 @@ def add_tool(
     write: bool = False,
     delete: Callable[[Any], str] | None = None,
 ) -> None:
-    """Register one ``wger_<name>`` tool.
+    """Register one ``fitness_<name>`` tool.
 
     * default: a read.
     * ``write=True``: a mutating tool that only touches the caller's own wger records, so it
@@ -205,7 +205,7 @@ def add_tool(
     mutating = write or delete is not None
     registry.add(
         ToolSpec(
-            name=f"wger_{name}",
+            name=f"fitness_{name}",
             provider=PROVIDER,
             risk=RiskLevel.MUTATING if mutating else RiskLevel.READ,
             description=description,

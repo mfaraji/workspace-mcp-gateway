@@ -42,14 +42,16 @@ class SearchExercisesBatchInput(BaseModel):
 
 
 class ExerciseIdInput(BaseModel):
-    exercise_id: int = Field(..., ge=1, description="Exercise id from wger_search_exercises.")
+    exercise_id: int = Field(..., ge=1, description="Exercise id from fitness_search_exercises.")
 
 
 class SearchByFilterInput(BaseModel):
-    equipment_id: int | None = Field(None, ge=1, description="Equipment id (wger_list_equipment).")
-    muscle_id: int | None = Field(None, ge=1, description="Muscle id (wger_list_muscles).")
+    equipment_id: int | None = Field(
+        None, ge=1, description="Equipment id (fitness_list_equipment)."
+    )
+    muscle_id: int | None = Field(None, ge=1, description="Muscle id (fitness_list_muscles).")
     category_id: int | None = Field(
-        None, ge=1, description="Category id (wger_list_exercise_categories)."
+        None, ge=1, description="Category id (fitness_list_exercise_categories)."
     )
     language: Language = None
     limit: int = c.limit_field(20, 100, "exercises")
@@ -66,7 +68,9 @@ class SearchIngredientsInput(BaseModel):
 
 
 class IngredientIdInput(BaseModel):
-    ingredient_id: int = Field(..., ge=1, description="Ingredient id from wger_search_ingredients.")
+    ingredient_id: int = Field(
+        ..., ge=1, description="Ingredient id from fitness_search_ingredients."
+    )
 
 
 class BarcodeInput(BaseModel):
@@ -184,7 +188,7 @@ def register(registry) -> None:
         registry,
         "search_exercises",
         "Search the exercise catalog by name. Returns id, name, category, muscles and "
-        "equipment for each match. Use the id with wger_get_exercise, wger_log_set and the "
+        "equipment for each match. Use the id with fitness_get_exercise, fitness_log_set and the "
         "routine tools.",
         SearchExercisesInput,
         search_exercises,
@@ -231,7 +235,7 @@ def register(registry) -> None:
         registry,
         "search_ingredients",
         "Search the food ingredient database by name. Returns id, name, brand and nutrition "
-        "values per 100 g. Use the id with wger_log_ingredient and wger_add_meal_ingredient.",
+        "values per 100 g. Use the id with fitness_log_ingredient and fitness_add_meal_ingredient.",
         SearchIngredientsInput,
         search_ingredients,
     )

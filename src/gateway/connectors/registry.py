@@ -278,12 +278,23 @@ CONNECTORS: list[Connector] = [
         upstream=TELEGRAM_API_KEY,
     ),
     Connector(
-        slug="wger",
-        tool_prefix="wger_",
-        display_name="Fitness (wger)",
+        slug="fitness",
+        tool_prefix="fitness_",
+        display_name="Fitness",
         upstream_provider="wger",
         register=_register_wger,
         upstream=WGER_API_KEY,
+    ),
+    Connector(
+        # The fitness connector used to be mounted at `/mcp/wger` with `wger_*` tool names.
+        # This URL keeps serving the same tools for clients that registered it.
+        slug="wger",
+        tool_prefix="fitness_",
+        display_name="Fitness (wger alias)",
+        upstream_provider="wger",
+        register=_register_none,
+        hidden=True,
+        alias_of="fitness",
     ),
     Connector(
         slug="finance",

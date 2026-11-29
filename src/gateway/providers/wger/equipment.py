@@ -16,7 +16,7 @@ class ListEquipmentInput(BaseModel):
 
 
 class GetEquipmentInput(BaseModel):
-    equipment_id: int = Field(..., ge=1, description="Equipment id from wger_list_equipment.")
+    equipment_id: int = Field(..., ge=1, description="Equipment id from fitness_list_equipment.")
 
 
 def list_equipment(args: ListEquipmentInput, ctx: CallContext, session: Session) -> Any:
@@ -32,7 +32,7 @@ def register(registry) -> None:
         registry,
         "list_equipment",
         "List the exercise equipment catalog (id and name). Use the ids to filter "
-        "wger_search_exercises_by_filter.",
+        "fitness_search_exercises_by_filter.",
         ListEquipmentInput,
         list_equipment,
     )

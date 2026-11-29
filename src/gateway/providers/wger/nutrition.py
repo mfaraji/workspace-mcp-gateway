@@ -39,7 +39,7 @@ class ListPlansInput(BaseModel):
 
 
 class PlanIdInput(BaseModel):
-    plan_id: UUID = Field(..., description="Nutrition plan id from wger_list_nutrition_plans.")
+    plan_id: UUID = Field(..., description="Nutrition plan id from fitness_list_nutrition_plans.")
 
 
 class PlanFields(BaseModel):
@@ -73,31 +73,41 @@ class CreateMealInput(BaseModel):
 
 
 class MealIdInput(BaseModel):
-    meal_id: UUID = Field(..., description="Meal id from wger_create_meal or the plan.")
+    meal_id: UUID = Field(..., description="Meal id from fitness_create_meal or the plan.")
 
 
 class AddMealIngredientInput(MealIdInput):
-    ingredient_id: int = Field(..., ge=1, description="Ingredient id from wger_search_ingredients.")
+    ingredient_id: int = Field(
+        ..., ge=1, description="Ingredient id from fitness_search_ingredients."
+    )
     amount: Grams = Field(
         ..., description="Grams, or a count of the unit if weight_unit_id is set."
     )
     weight_unit_id: int | None = Field(
-        None, ge=1, description="Portion unit id from wger_list_ingredient_units; omit for grams."
+        None,
+        ge=1,
+        description="Portion unit id from fitness_list_ingredient_units; omit for grams.",
     )
 
 
 class IngredientUnitsInput(BaseModel):
-    ingredient_id: int = Field(..., ge=1, description="Ingredient id from wger_search_ingredients.")
+    ingredient_id: int = Field(
+        ..., ge=1, description="Ingredient id from fitness_search_ingredients."
+    )
 
 
 class LogIngredientInput(BaseModel):
     plan_id: UUID = Field(..., description="Plan to log into (an only_logging plan works).")
-    ingredient_id: int = Field(..., ge=1, description="Ingredient id from wger_search_ingredients.")
+    ingredient_id: int = Field(
+        ..., ge=1, description="Ingredient id from fitness_search_ingredients."
+    )
     amount: Grams = Field(
         ..., description="Grams, or a count of the unit if weight_unit_id is set."
     )
     weight_unit_id: int | None = Field(
-        None, ge=1, description="Portion unit id from wger_list_ingredient_units; omit for grams."
+        None,
+        ge=1,
+        description="Portion unit id from fitness_list_ingredient_units; omit for grams.",
     )
     when: date | datetime | None = Field(
         None, description="When it was eaten. A bare date lands at 12:00; omitted means now."
@@ -113,7 +123,7 @@ class ListLogItemsInput(BaseModel):
 
 
 class LogItemIdInput(BaseModel):
-    log_item_id: UUID = Field(..., description="Diary entry id from wger_list_log_items.")
+    log_item_id: UUID = Field(..., description="Diary entry id from fitness_list_log_items.")
 
 
 class UpdateLogItemInput(LogItemIdInput):
@@ -330,7 +340,7 @@ def calculate_daily_calories(
             "goal": args.goal,
         },
         "note": "An estimate (Mifflin-St Jeor). To use it as the goal, call "
-        "wger_update_user_profile with calories.",
+        "fitness_update_user_profile with calories.",
     }
 
 
@@ -445,7 +455,7 @@ def register(registry) -> None:
         registry,
         "create_meal",
         "Add a named meal to a plan. A recipe is a meal too: add its ingredients with "
-        "wger_add_meal_ingredient.",
+        "fitness_add_meal_ingredient.",
         CreateMealInput,
         create_meal,
         write=True,

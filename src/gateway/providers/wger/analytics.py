@@ -32,7 +32,7 @@ class WeeklySummaryInput(BaseModel):
 
 
 class ExerciseHistoryInput(BaseModel):
-    exercise_id: int = Field(..., ge=1, description="Exercise id from wger_search_exercises.")
+    exercise_id: int = Field(..., ge=1, description="Exercise id from fitness_search_exercises.")
     days: int = Field(90, ge=1, le=730, description="Look back this many days.")
     limit: int = c.limit_field(500, 2000, "sets")
 
