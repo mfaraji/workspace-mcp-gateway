@@ -231,7 +231,14 @@ sudo -u postgres psql -c "CREATE ROLE workspace_mcp LOGIN PASSWORD 'wmcp_local_d
 ```
 
 DB-backed tests skip automatically when Postgres is unreachable, so the unit
-suite still runs anywhere. The host venv and the Docker container share the same
+suite still runs anywhere.
+**The test database is the live development database** (the running gateway shares it). A DB-backed
+test must never commit: run it in a session that is always rolled back (see
+`tests/test_fitness_rename_migration.py`), and use `itest-` users. A committed migration test once
+renamed a connected client's real grants back to `wger_*`, which hid every Fitness tool from that
+client. Authorization is logged as `authz.discovery` / `authz.denied` lines on `gateway.access`
+(client id, policy source and version, registered/authorized/filtered counts, denial reason; never
+tokens or user data); grants are read per request, so there is no permission cache to invalidate. The host venv and the Docker container share the same
 local Postgres (host `127.0.0.1:5432`, container `host.docker.internal:5432`).
 
 Run the server locally: `uv run uvicorn gateway.app:create_app --factory --reload`.

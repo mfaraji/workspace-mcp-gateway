@@ -78,13 +78,17 @@ async def test_tools_advertise_oauth_when_enabled(monkeypatch):
     monkeypatch.setattr(
         "gateway.identity.resolver.get_or_create_user", lambda *_: SimpleNamespace(id="u")
     )
+    auth = AuthenticatedUser("u", source="oauth", clerk_subject="s", oauth_client_id="c")
+    from gateway.access.policy import grant_summary
+
     monkeypatch.setattr(
-        "gateway.access.policy.allowed_tools",
-        lambda *_: {"telegram_list_destinations", "telegram_send_message"},
+        "gateway.access.policy.grant_access",
+        lambda *_: (
+            {"telegram_list_destinations", "telegram_send_message"},
+            {**grant_summary(None, auth), "reason": "ok"},
+        ),
     )
-    token = _current_user.set(
-        AuthenticatedUser("u", source="oauth", clerk_subject="s", oauth_client_id="c")
-    )
+    token = _current_user.set(auth)
     try:
         tools = await mcp.list_tools()
     finally:
