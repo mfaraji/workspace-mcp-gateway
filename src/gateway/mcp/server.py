@@ -51,7 +51,8 @@ class GatewayMCPServer(MCPServer):
         import anyio
 
         from gateway.access.policy import (
-            allowed_tools,
+            grant_access,
+            log_discovery,
             setup_url,
             tool_allowed,
             upstream_permits,
@@ -65,9 +66,9 @@ class GatewayMCPServer(MCPServer):
         def permitted():
             with session_scope() as session:
                 user = get_or_create_user(session, auth)
-                return allowed_tools(session, user.id, self.gateway_settings, auth)
+                return grant_access(session, user.id, self.gateway_settings, auth)
 
-        names = await anyio.to_thread.run_sync(permitted)
+        names, summary = await anyio.to_thread.run_sync(permitted)
         specs = self.gateway_exposed  # exposed (possibly bare) tool name -> spec
         granted = [t for t in tools if tool_allowed(specs[t.name], auth, names)]
 
@@ -77,7 +78,9 @@ class GatewayMCPServer(MCPServer):
                 t for t in granted if upstream_permits(self.gateway_settings, auth, specs[t.name])
             ]
 
+        registered = len(tools)
         tools = [t.model_copy(deep=True) for t in await anyio.to_thread.run_sync(upstream_filtered)]
+        log_discovery(summary, registered=registered, authorized=len(granted), final=len(tools))
         has_personal = any(
             c.access_mode is AccessMode.PERSONAL
             and any(c.matches(spec) and self.gateway_filter(spec) for spec in self.gateway_specs)
