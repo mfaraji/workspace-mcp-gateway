@@ -1,8 +1,8 @@
 # Fitness (wger) connector
 
-`/mcp/wger` gives MCP clients the user's workouts, routines, body tracking and food diary,
+`/mcp/fitness` gives MCP clients the user's workouts, routines, body tracking and food diary,
 backed by a [wger](https://wger.de) server. It is part of the one gateway process; there is no
-separate service.
+separate service. `/mcp/wger`, the old mount, is a hidden alias that serves the same tools.
 
 ## Setup
 
@@ -35,12 +35,13 @@ revoked key makes tools return `reauth_required`; with no key they return `not_c
 | Routines (write) | `create/update/delete_routine`, `add_routine_day`, `update/delete_routine_day`, `add_slot_to_day`, `update/delete_slot`, `attach_exercise_to_slot`, `update/delete_slot_entry`, `set/update/delete_slot_entry_config`, `add_exercise_with_sets` |
 | Analytics | `get_weekly_summary`, `get_exercise_history`, `get_personal_records`, `get_volume_trend`, `compare_periods` |
 
-All names carry the `wger_` prefix. A recipe is a meal in wger, so there are no separate recipe
+All names carry the `fitness_` prefix (they were `wger_*` before migration 0013, which also
+rewrites stored grants and per-tool tier overrides). A recipe is a meal in wger, so there are no separate recipe
 tools. Open Food Facts barcode lookups are not included.
 
 ## Behaviour worth knowing
 
-- **Risk tiers.** Reads run directly. Every `wger_delete_*` asks the user in chat first (MEDIUM,
+- **Risk tiers.** Reads run directly. Every `fitness_delete_*` asks the user in chat first (MEDIUM,
   with a plain-language question). Other writes only touch the user's own wger records and run
   directly (LOW); raise any of them per tool on `/access`.
 - **Units.** `log_set` and `add_exercise_with_sets` follow the weight unit in the user's wger

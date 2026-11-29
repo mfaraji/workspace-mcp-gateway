@@ -25,7 +25,7 @@ class ListSessionsInput(BaseModel):
 
 
 class SessionIdInput(BaseModel):
-    session_id: UUID = Field(..., description="Workout session id (wger_list_workout_sessions).")
+    session_id: UUID = Field(..., description="Workout session id (fitness_list_workout_sessions).")
 
 
 class LogSessionInput(BaseModel):
@@ -119,7 +119,7 @@ def register(registry) -> None:
         registry,
         "log_workout_session",
         "Record a training session (start, end, how it felt, notes). Sets logged with "
-        "wger_log_set attach to a session by its id.",
+        "fitness_log_set attach to a session by its id.",
         LogSessionInput,
         log_workout_session,
         write=True,

@@ -274,7 +274,7 @@ def test_hidden_alias_connectors_own_no_tools_and_point_at_a_real_connector():
     from gateway.connectors.registry import CONNECTORS, by_slug, by_spec
 
     hidden = [c for c in CONNECTORS if c.hidden]
-    assert [c.slug for c in hidden] == ["apex-transactions"]
+    assert [c.slug for c in hidden] == ["apex-transactions", "wger"]
     for connector in hidden:
         assert by_slug(connector.alias_of) is not None
     registry_names = _tool_names(_settings(), "apex")

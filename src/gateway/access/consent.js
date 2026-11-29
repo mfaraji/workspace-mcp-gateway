@@ -79,7 +79,7 @@ function renderTools() {
         const copy=document.createElement('span');copy.className='tool-copy';
         const top=document.createElement('span');top.className='tool-top';
         const name=document.createElement('span');name.className='tool-name';
-        name.textContent=tool.name.replace(/^(telegram_|google_calendar_|google_tasks_|google_gmail_|google_drive_|apex_wealth_|apex_transactions_|apex_|recipes_|finance_|wger_)/,'').replaceAll('_',' ').replace(/^./,c=>c.toUpperCase());
+        name.textContent=tool.name.replace(/^(telegram_|google_calendar_|google_tasks_|google_gmail_|google_drive_|apex_wealth_|apex_transactions_|apex_|recipes_|finance_|fitness_)/,'').replaceAll('_',' ').replace(/^./,c=>c.toUpperCase());
         const risk=document.createElement('span');risk.className=`risk${tool.risk==='read'?'':' write'}`;risk.textContent=key==='delete'?'Delete':tool.risk==='read'?'Read':'Write';
         const description=document.createElement('span');description.className='tool-description';description.textContent=tool.description;
         const code=document.createElement('span');code.className='tool-code';code.textContent=tool.name;

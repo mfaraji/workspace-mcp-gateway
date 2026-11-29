@@ -19,7 +19,7 @@ class LimitInput(BaseModel):
 
 
 class RoutineIdInput(BaseModel):
-    routine_id: int = Field(..., ge=1, description="Routine id from wger_list_routines.")
+    routine_id: int = Field(..., ge=1, description="Routine id from fitness_list_routines.")
 
 
 class WorkoutForDateInput(RoutineIdInput):
@@ -27,7 +27,7 @@ class WorkoutForDateInput(RoutineIdInput):
 
 
 class DayIdInput(BaseModel):
-    day_id: int = Field(..., ge=1, description="Routine day id from wger_list_routine_days.")
+    day_id: int = Field(..., ge=1, description="Routine day id from fitness_list_routine_days.")
 
 
 class SlotsInput(DayIdInput):
@@ -35,11 +35,13 @@ class SlotsInput(DayIdInput):
 
 
 class SlotIdInput(BaseModel):
-    slot_id: int = Field(..., ge=1, description="Slot id from wger_list_slots.")
+    slot_id: int = Field(..., ge=1, description="Slot id from fitness_list_slots.")
 
 
 class SlotEntryIdInput(BaseModel):
-    slot_entry_id: int = Field(..., ge=1, description="Slot entry id from wger_list_slot_entries.")
+    slot_entry_id: int = Field(
+        ..., ge=1, description="Slot entry id from fitness_list_slot_entries."
+    )
 
 
 class ListConfigsInput(SlotEntryIdInput):
@@ -187,7 +189,7 @@ def register(registry) -> None:
         "What a routine prescribes on a date (default today): the day's name and notes, and "
         "one entry per planned set with exercise, reps, weight, RiR and rest. A rest day has "
         "no planned sets. Pass routine_id, slot_entry_id and iteration from here to "
-        "wger_log_set so the logged set attaches to the plan. Quote day_description: it "
+        "fitness_log_set so the logged set attaches to the plan. Quote day_description: it "
         "carries the user's own rep ranges and form cues.",
         WorkoutForDateInput,
         get_workout_for_date,
@@ -225,7 +227,7 @@ def register(registry) -> None:
         registry,
         "list_slot_entry_configs",
         "List the prescription of one slot entry: sets, repetitions, weight, RiR and rest per "
-        "routine iteration, with the upper end of each range. wger_get_routine returns the "
+        "routine iteration, with the upper end of each range. fitness_get_routine returns the "
         "same for a whole routine in one call.",
         ListConfigsInput,
         list_slot_entry_configs,

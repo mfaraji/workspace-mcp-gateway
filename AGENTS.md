@@ -68,13 +68,14 @@ with Open WebUI's native tool-server UI:
   predate it keep reading/drafting and get `reauth_required` only on these tools. Still no
   send/reply/forward. The own `/mcp/gmail` mount exposes exactly Google's tool names (bare, no
   widgets; see `Connector.google_names`); `/mcp` and `/mcp/google` keep `google_gmail_*`.
-- `/mcp/wger` registers `system_get_current_time` plus 87 `wger_*` tools for a wger fitness
-  server (`WGER_BASE_URL`; `docs/wger.md`). Each user pastes their own wger API key on
+- `/mcp/fitness` registers `system_get_current_time` plus 87 `fitness_*` tools for a wger fitness
+  server (`/mcp/wger` is a hidden alias that serves the same tools; the tools were `wger_*` before
+  migration 0013, which renames stored grants and tier overrides) (`WGER_BASE_URL`; `docs/wger.md`). Each user pastes their own wger API key on
   `/connections`; it goes through the private `/api/wger` routes (session + CSRF), is stored with
   `ApiKeyStrategy`/`store_api_key` and is sent as `Authorization: Token`, never through a
   model-visible tool or into a log, error or audit record. The tools are a clean
   reimplementation against wger's REST API (wger's own MCP server is AGPL-3.0: do not copy
-  its code or docstrings). Reads run directly, every `wger_delete_*` is MEDIUM with a preview,
+  its code or docstrings). Reads run directly, every `fitness_delete_*` is MEDIUM with a preview,
   other writes are LOW. The audit whitelist records ids, enums and units only: never weights,
   reps, measurements, blood pressure, calories, dates, names, notes or search text. Analytics
   (`analytics.py`) are computed in the gateway; keep totals out of the model.
