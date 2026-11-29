@@ -88,6 +88,26 @@ required. (The MCP SDK validates against a model built from the tool's signature
 pipeline runs; a `default_factory` field used to be read there as required, and `null` for an
 optional list was refused, see `ToolRegistry._build_callable`.)
 
+### Published schemas
+
+`tools/list` publishes each tool's input model through `providers/schema.normalize_schema`: local
+`$ref`s are inlined, `anyOf: [X, null]` becomes `type: [X.type, "null"]` (nullable and optional
+semantics unchanged), and only a recursive reference stays a `$ref` with one `$defs` entry. Required
+fields, enums, limits, patterns, defaults, array `items`, descriptions and `additionalProperties`
+are carried over, so the schema accepts exactly what the runtime model accepts. Validation errors
+(`invalid_input`) name every failing path, list the allowed properties of an unexpected one with a
+close-match hint, and echo only short numbers and rejected enum choices, never free text.
+
+### Assessment and body composition
+
+`assessment` has `demographics`, `experience` (incl. `inactive_months`), `lifestyle` (sleep, daily
+steps, stress, timezone), `preferences` (location, equipment, available/preferred weekdays, session
+length), `body_composition` and `limitations`. `body_composition` is a dated baseline with
+provenance (`source` or per-value `sources`); weight over time stays in wger and circumferences stay
+in wger measurement categories, referenced by id. An assessment-only save creates a new immutable
+strategy version and changes nothing else; plans keep the `strategy_version` they were linked to
+until a rebalance passes a newer one.
+
 ### Time zone
 
 "Today" is the user's calendar date. The context takes `timezone` (IANA name); without it the

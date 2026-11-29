@@ -54,10 +54,7 @@ class IdentityMiddleware:
             await self.app(scope, receive, send)
             return
 
-        headers = {
-            k.decode("latin-1"): v.decode("latin-1")
-            for k, v in scope.get("headers", [])
-        }
+        headers = {k.decode("latin-1"): v.decode("latin-1") for k, v in scope.get("headers", [])}
         try:
             auth = await anyio.to_thread.run_sync(
                 lambda: resolve_identity(

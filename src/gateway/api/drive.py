@@ -150,10 +150,7 @@ def files(
         return resolved
     auth, user_id = resolved
     request_id = uuid.uuid4().hex
-    summary = (
-        f"query={'<set>' if q.strip() else '<empty>'} "
-        f"parent_id={parent_id or '<none>'}"
-    )
+    summary = f"query={'<set>' if q.strip() else '<empty>'} parent_id={parent_id or '<none>'}"
 
     try:
         with session_scope() as session:
@@ -184,9 +181,7 @@ def files(
         )
         return _error_response(exc, external_user_id=auth.external_user_id)
     except SQLAlchemyError:
-        exc = DriveProviderError(
-            "internal_error", "Backing store unavailable.", status_code=503
-        )
+        exc = DriveProviderError("internal_error", "Backing store unavailable.", status_code=503)
         _audit(
             user_id=user_id,
             tool_name="google_drive_api_search_files",
@@ -243,9 +238,7 @@ def content(request: Request, file_id: str):
         )
         return _error_response(exc, external_user_id=auth.external_user_id)
     except SQLAlchemyError:
-        exc = DriveProviderError(
-            "internal_error", "Backing store unavailable.", status_code=503
-        )
+        exc = DriveProviderError("internal_error", "Backing store unavailable.", status_code=503)
         _audit(
             user_id=user_id,
             tool_name="google_drive_api_download_file",

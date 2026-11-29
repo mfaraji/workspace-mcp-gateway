@@ -163,9 +163,7 @@ def verify_connect_ticket(settings: Settings, ticket: str) -> str:
         ValueError: if the ticket is missing, tampered, or expired.
     """
     try:
-        data = _ticket_serializer(settings).loads(
-            ticket, max_age=_CONNECT_TICKET_MAX_AGE_SECONDS
-        )
+        data = _ticket_serializer(settings).loads(ticket, max_age=_CONNECT_TICKET_MAX_AGE_SECONDS)
     except SignatureExpired as exc:
         raise ValueError("connect ticket expired") from exc
     except BadSignature as exc:
@@ -176,9 +174,7 @@ def verify_connect_ticket(settings: Settings, ticket: str) -> str:
     return uid
 
 
-def sign_state(
-    settings: Settings, external_user_id: str, product: str | None = None
-) -> str:
+def sign_state(settings: Settings, external_user_id: str, product: str | None = None) -> str:
     """Sign an OAuth ``state`` value binding the callback to a specific user."""
     normalized = normalize_product(product)
     data = {"uid": external_user_id}

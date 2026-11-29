@@ -128,8 +128,8 @@ def test_schemas_publish_limits_and_enums(specs):
     log_set = next(s for s in specs if s.name == "fitness_log_set")
     props = published_schema(log_set)["properties"]
     assert "confirmation_token" in props
-    assert props["reps_unit"]["anyOf"][0]["enum"][:3] == ["repetitions", "until_failure", "seconds"]
-    assert props["rir"]["anyOf"][0]["multipleOf"] == 0.5
+    assert props["reps_unit"]["enum"][:3] == ["repetitions", "until_failure", "seconds"]
+    assert props["rir"]["multipleOf"] == 0.5
 
 
 def test_descriptions_never_name_dropped_open_food_facts_tools(specs):

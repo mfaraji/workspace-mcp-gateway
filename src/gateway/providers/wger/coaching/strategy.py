@@ -316,7 +316,8 @@ def _question(args: m.SaveStrategyInput) -> str:
 
 DESCRIPTION = (
     "Save the user's coaching strategy as a new immutable version, independent of any workout "
-    "plan: assessment (age in years, sex, height, experience, lifestyle, preferences, "
+    "plan: assessment (demographics: age_years, sex, height_cm; experience; lifestyle; "
+    "preferences; body_composition baseline with measured/estimated/user_reported provenance; "
     "limitations; no names, emails or birthdates), goals (metric, baseline, target, priority, "
     "target date), training, cardio, nutrition and recovery strategy, adjustment rules and a "
     "review frequency. Partial updates: sections you omit keep their stored value, fields inside "
@@ -327,7 +328,8 @@ DESCRIPTION = (
     "already_applied. Personal data is stored encrypted in the gateway, never in wger; wger "
     "records are referenced by id. Returns strategy_id, version, effective_from, "
     "previous_version, status (created, updated, unchanged, already_applied) and "
-    "changed_sections."
+    "changed_sections. A saved version never changes an existing workout plan: the plan keeps "
+    "the strategy_version it was linked to until a rebalance passes a newer strategy_version."
 )
 
 

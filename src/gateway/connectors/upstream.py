@@ -71,9 +71,7 @@ class OAuthStrategy:
         self.product = product
         self.missing_scope_hint = missing_scope_hint
 
-    def get_connection_credentials(
-        self, session: Session, ctx: CallContext, settings: Settings
-    ):
+    def get_connection_credentials(self, session: Session, ctx: CallContext, settings: Settings):
         """Resolve ``(credentials, connection)`` for this product and ``ctx.account``.
 
         The account is the one named by the tool input's ``account`` (email), else the
@@ -163,8 +161,7 @@ class ApiKeyStrategy:
 
         raise ToolError(
             "not_connected",
-            f"no {self.display_name} API key on file; set one with the "
-            f"{self.set_key_tool} tool.",
+            f"no {self.display_name} API key on file; set one with the {self.set_key_tool} tool.",
         )
 
     def connect_url(self, settings: Settings, external_user_id: str) -> str | None:

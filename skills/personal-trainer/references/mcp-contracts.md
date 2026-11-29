@@ -31,9 +31,53 @@ Output: `as_of`, `window` (`start`, `end`, `lookback_days`, `weight_unit`, `time
 
 ## fitness_save_coaching_strategy (write)
 
-Required: `expected_version` (0 for the first save), `reason`, `idempotency_key`. Optional sections: `assessment` (`demographics`, `experience`, `lifestyle` incl. `timezone`, `preferences`, `limitations`), `goals[]`, `training_strategy`, `cardio_strategy`, `nutrition_strategy` (calories/macros and optional `wger_nutrition_plan_id`), `recovery_strategy`, `adjustment_rules[]`, `review_frequency_days`, `effective_from`, `clear_sections[]`.
+Required: `expected_version` (0 for the first save), `reason`, `idempotency_key`. Optional sections: `assessment` (see below), `goals[]`, `training_strategy`, `cardio_strategy`, `nutrition_strategy` (calories/macros and optional `wger_nutrition_plan_id`), `recovery_strategy`, `adjustment_rules[]`, `review_frequency_days`, `effective_from`, `clear_sections[]`.
 
 Semantics: a section you omit or send `null` stays as it was; fields you pass inside an object section are merged into it; a list (`goals`, `adjustment_rules`, `limitations`, ...) is replaced as a whole; `clear_sections` removes a section entirely (and cannot be combined with setting it). Saving identical content creates no new version (`status: "unchanged"`). Output: `strategy_id`, `version`, `effective_from`, `previous_version`, `status` (`created | updated | unchanged | already_applied`), `changed_sections`. The assessment is personal data: it is stored encrypted and is never sent to wger. Never put names, emails or exact birthdates in it.
+
+### Assessment fields
+
+The published schema lists every nested property (no `$ref`); an unknown property is rejected with the path, the allowed names and a "did you mean" hint (`age` is not a field: use `age_years`). Every field is optional; send only what you know.
+
+| Object | Fields |
+|---|---|
+| `demographics` | `age_years` (10-110, whole years), `sex` (`female` \| `male` \| `other`), `height_cm` (>50, <=260) |
+| `experience` | `level` (`beginner` \| `novice` \| `intermediate` \| `advanced`), `years_training`, `currently_training` (bool), `inactive_months` (months since regular training, 0 = training now), `notes` |
+| `lifestyle` | `occupation_activity` (`sedentary` \| `light` \| `moderate` \| `heavy`), `typical_sleep_hours` (0-16), `typical_daily_steps`, `stress_level` (1-5), `timezone` (IANA), `notes` |
+| `preferences` | `training_location` (`commercial_gym` \| `home_gym` \| `minimal_home` \| `outdoors` \| `none`), `equipment_ids[]`, `available_weekdays[]` and `preferred_weekdays[]` (1 = Monday ... 7), `sessions_per_week_max`, `session_minutes_max`, `preferred_exercise_ids[]`, `avoided_exercise_ids[]`, `notes` |
+| `body_composition` | `measured_on`, `source` (`measured` \| `estimated` \| `user_reported`), `method`, `weight_kg`, `body_fat_percent`, `lean_mass_kg`, `skeletal_muscle_mass_kg`, `sources{}` (per-value provenance), `measurement_category_ids[]`, `notes` |
+| `limitations[]` | `area` (required), `severity` (`mild` \| `moderate` \| `severe`), `avoid_exercise_ids[]`, `avoid_muscle_ids[]`, `notes` |
+
+Objects merge field by field; `limitations` and the id lists replace as a whole. Any body-composition value needs its provenance: set `source` for the reading or `sources.<field>` per value.
+
+**Body composition is a dated baseline, not a time series.** Body weight over time is logged in wger (`fitness_log_body_weight`); circumference measurements live in wger measurement categories, which the assessment only references by id (`measurement_category_ids`). The assessment holds what wger has no place for: body fat, lean and skeletal muscle mass with where each number came from, plus the weight it was taken at. Never copy wger series into it. Scanner and formula results are `estimated`; a number the user states is `user_reported`; a scale or caliper reading you were shown is `measured`.
+
+Example, assessment only (no goals or strategies are sent, so they are untouched):
+
+```json
+{
+  "expected_version": 1,
+  "reason": "Record the baseline assessment",
+  "idempotency_key": "assessment-<uuid>",
+  "assessment": {
+    "demographics": {"age_years": 37, "sex": "male", "height_cm": 178},
+    "experience": {"level": "beginner", "currently_training": false, "inactive_months": 30,
+                   "notes": "Returning after more than two years sedentary."},
+    "lifestyle": {"occupation_activity": "light", "typical_sleep_hours": 7.5,
+                  "typical_daily_steps": 6500, "stress_level": 3, "timezone": "America/Toronto"},
+    "preferences": {"training_location": "commercial_gym", "available_weekdays": [1, 3, 5, 6],
+                    "preferred_weekdays": [1, 3, 5], "session_minutes_max": 60},
+    "body_composition": {"measured_on": "2026-11-29", "source": "estimated",
+                         "method": "smart scale", "weight_kg": 82.4, "body_fat_percent": 24.5}
+  }
+}
+```
+
+**An assessment-only save** creates a new immutable strategy version (previous versions are never edited), keeps goals, training, cardio, nutrition and recovery strategies, adjustment rules and the review frequency exactly as stored, uses `expected_version` for optimistic concurrency and `idempotency_key` for safe retries, and never touches a workout routine. **Plans keep the `strategy_version` they were linked to** (at creation, adoption or the last rebalance that passed one); a newer strategy version does not move them. To relink, call `fitness_rebalance_workout_plan` with `strategy_version` (a rebalance records it in the new plan revision). Because an assessment-only version changes no training content, relinking is optional.
+
+**Read back** after every save: call `fitness_get_coaching_context` (`include: ["strategy", "profile"]`) and check `strategy.version` equals the returned `version`, the sections you sent are present with the values you meant, and the sections you did not send are unchanged. Report what was verified.
+
+An invalid request returns `invalid_input` listing every problem as `path: reason`, e.g. `assessment.demographics.age: unexpected property (did you mean 'age_years'?); allowed: ...` or `...sex: Input should be 'female', 'male' or 'other' (got 'Male')`. Fix those paths and resend with the same `idempotency_key` (a rejected request never consumed it).
 
 ## fitness_log_checkin (write)
 

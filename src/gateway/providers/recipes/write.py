@@ -140,9 +140,7 @@ _UPDATABLE = tuple(RecipeFields.model_fields)
 
 
 def _merged_fields(args: UpdateRecipeInput, current: dict[str, Any]) -> RecipeFields:
-    changes = {
-        name: getattr(args, name) for name in _UPDATABLE if getattr(args, name) is not None
-    }
+    changes = {name: getattr(args, name) for name in _UPDATABLE if getattr(args, name) is not None}
     both = set(changes) & set(args.clear_fields)
     if both:
         raise ToolError("invalid_input", f"cannot both set and clear: {sorted(both)}")

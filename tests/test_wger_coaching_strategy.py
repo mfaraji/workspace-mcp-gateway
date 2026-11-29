@@ -76,6 +76,8 @@ def test_partial_update_keeps_everything_not_mentioned(env):
     assert ctx["profile"]["experience"] == {
         "level": "intermediate",
         "years_training": 5.0,
+        "currently_training": None,
+        "inactive_months": None,
         "notes": None,
     }
     assert ctx["profile"]["limitations"][0]["area"] == "shoulder"
