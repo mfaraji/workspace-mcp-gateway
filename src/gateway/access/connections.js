@@ -33,7 +33,10 @@ async function request(method, url, body) {
   });
   if (!response.ok) {
     let detail = '';
-    try { detail = (await response.json()).detail || ''; } catch { /* ignore */ }
+    try {
+      const d = (await response.json()).detail;
+      detail = typeof d === 'string' ? d : Array.isArray(d) ? d.map(x => x.msg).join('; ') : '';
+    } catch { /* ignore */ }
     throw Error(detail || `Request failed (${response.status})`);
   }
   return response;
@@ -64,45 +67,89 @@ function inputRow(c, placeholder, send) {
 const POOL = '/api/web-search/tokens';
 const PROVIDERS = ['tavily', 'firecrawl', 'exa', 'linkup'];
 
-function poolRow(t) {
-  const group = t.source === 'env' ? (t.backup ? 'env · backup' : 'env') : 'added here';
+function poolNote(panel, text, error = false) {
+  const note = panel.querySelector('.pool-note');
+  note.textContent = text;
+  note.classList.toggle('error', error);
+}
+
+// Runs a pool action, refreshes only the pool list (the panel stays open) and reports inline.
+async function poolAct(panel, label, fn) {
+  poolNote(panel, `${label}…`);
+  try {
+    await fn();
+    await refreshPool(panel);
+    poolNote(panel, `${label} done.`);
+    return true;
+  } catch (error) {
+    poolNote(panel, error.message, true);
+    return false;
+  }
+}
+
+function poolRow(t, panel) {
+  const group = t.source === 'env' ? (t.backup ? 'set in .env · backup' : 'set in .env') : 'added here';
   const budget = t.limit ? `${t.used} / ${t.limit} ${t.unit}` : `${t.used} ${t.unit}`;
   const until = t.until ? ` until ${t.until.slice(0, 16).replace('T', ' ')}Z` : '';
   const row = el('li', { className: 'pool-row' },
     el('span', { className: 'pool-name', textContent: `${t.provider} · ${t.nickname}` }),
     el('span', { className: 'muted', textContent: group }),
     el('span', { className: `pill ${t.status === 'working' ? 'available' : 'reauth_required'}`,
-      textContent: t.status.replace('_', ' ') + until }),
+      textContent: t.status.replace(/_/g, ' ') + until }),
     el('span', { className: 'muted', textContent: `${budget} this month` }));
   const path = `${POOL}/${encodeURIComponent(t.provider)}/${encodeURIComponent(t.nickname)}`;
   if (t.status !== 'working') {
-    row.append(el('button', { className: 'secondary', textContent: 'Reset',
-      onclick: () => act('Resetting token', () => call('POST', `${path}/reset`)) }));
+    row.append(el('button', { type: 'button', className: 'secondary', textContent: 'Reset',
+      onclick: () => poolAct(panel, 'Resetting token', () => call('POST', `${path}/reset`)) }));
   }
   if (t.source === 'ui') {
-    row.append(el('button', { className: 'secondary danger', textContent: 'Remove',
+    row.append(el('button', { type: 'button', className: 'secondary danger', textContent: 'Remove',
       onclick: () => confirm(`Remove ${t.provider} token ${t.nickname}?`)
-        && act('Removing token', () => call('DELETE', path)) }));
+        && poolAct(panel, 'Removing token', () => call('DELETE', path)) }));
   }
   return row;
+}
+
+async function refreshPool(panel) {
+  const response = await fetch(POOL, { cache: 'no-store' });
+  if (!response.ok) throw Error('Could not load tokens.');
+  const { tokens } = await response.json();
+  panel.querySelector('.pool-list').replaceChildren(...(tokens.length
+    ? tokens.map(t => poolRow(t, panel))
+    : [el('li', { className: 'muted', textContent: 'No tokens yet.' })]));
 }
 
 async function openPool(card) {
   const existing = card.querySelector('.pool');
   if (existing) { existing.remove(); return; }
-  const response = await fetch(POOL, { cache: 'no-store' });
-  if (!response.ok) { message('Could not load tokens.', true); return; }
-  const { tokens } = await response.json();
-  const list = el('ul', { className: 'pool-list' }, ...tokens.map(poolRow));
-  if (!tokens.length) list.append(el('li', { className: 'muted', textContent: 'No tokens yet.' }));
-  const provider = el('select', {}, ...PROVIDERS.map(p => el('option', { value: p, textContent: p })));
-  const nickname = el('input', { type: 'text', placeholder: 'Nickname (e.g. main)', autocomplete: 'off' });
-  const token = el('input', { type: 'password', placeholder: 'API token', autocomplete: 'off' });
-  const add = el('button', { className: 'primary', textContent: 'Add token',
-    onclick: () => nickname.value.trim() && token.value.trim() && act('Adding token', () =>
-      call('POST', POOL, { provider: provider.value, nickname: nickname.value.trim(), token: token.value.trim() })) });
-  card.append(el('div', { className: 'pool' }, list,
-    el('div', { className: 'inline-form' }, provider, nickname, token, add)));
+  const provider = el('select', { required: true },
+    ...PROVIDERS.map(p => el('option', { value: p, textContent: p })));
+  const nickname = el('input', { type: 'text', placeholder: 'Nickname (e.g. second)',
+    autocomplete: 'off', maxLength: 64 });
+  const token = el('input', { type: 'password', placeholder: 'API token',
+    autocomplete: 'new-password', maxLength: 512 });
+  const form = el('form', { className: 'inline-form', noValidate: true }, provider, nickname, token,
+    el('button', { type: 'submit', className: 'primary', textContent: 'Add token' }));
+  const panel = el('div', { className: 'pool' },
+    el('ul', { className: 'pool-list' }, el('li', { className: 'muted', textContent: 'Loading…' })),
+    el('p', { className: 'pool-note', role: 'status' }),
+    form,
+    el('p', { className: 'muted pool-hint',
+      textContent: 'Nickname: lowercase letters, digits, - or _, starting with a letter. '
+        + 'Use a key from a separate account: quota is per account.' }));
+  form.onsubmit = async event => {
+    event.preventDefault();
+    const name = nickname.value.trim().toLowerCase();
+    const secret = token.value.trim();
+    if (!name || !secret) { poolNote(panel, 'Enter a nickname and an API token.', true); return; }
+    if (secret.length < 10) { poolNote(panel, 'That token looks too short.', true); return; }
+    const added = await poolAct(panel, 'Adding token', () =>
+      call('POST', POOL, { provider: provider.value, nickname: name, token: secret }));
+    if (added) { nickname.value = ''; token.value = ''; }
+  };
+  card.append(panel);
+  panel.scrollIntoView?.({ block: 'nearest' });
+  try { await refreshPool(panel); } catch (error) { poolNote(panel, error.message, true); }
 }
 
 function actions(c, card) {
