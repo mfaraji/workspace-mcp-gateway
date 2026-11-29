@@ -79,6 +79,19 @@ function actions(c, card) {
         onclick: () => act('Disconnecting Telegram', () => call('DELETE', '/api/telegram/connection'))
       }));
     }
+  } else if (c.action === 'api_key') {
+    const path = `/api/${encodeURIComponent(c.slug)}/connection`;
+    box.append(el('button', {
+      className: 'secondary', textContent: connected ? 'Replace API key' : 'Connect',
+      onclick: () => card.append(inputRow(c, 'Paste API key',
+        key => call('PUT', path, { api_key: key })))
+    }));
+    if (connected) {
+      box.append(el('button', {
+        className: 'text-button', textContent: 'Disconnect',
+        onclick: () => act(`Disconnecting ${c.name || c.slug}`, () => call('DELETE', path))
+      }));
+    }
   }
   return box;
 }

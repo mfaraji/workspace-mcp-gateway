@@ -110,8 +110,10 @@ def connection_status(
         }
 
     if isinstance(upstream, ApiKeyStrategy):
-        if get_api_key_connection(session, user_id, upstream.upstream_provider) is not None:
-            return {"status": "connected", "account": "API key", "action": "api_key"}
+        stored = get_api_key_connection(session, user_id, upstream.upstream_provider)
+        if stored is not None:
+            username = (stored.connection_metadata or {}).get("username")
+            return {"status": "connected", "account": username or "API key", "action": "api_key"}
         return {"status": "not_connected", "account": None, "action": "api_key"}
 
     return base

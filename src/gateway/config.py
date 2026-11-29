@@ -26,6 +26,12 @@ class Settings(BaseSettings):
     # tokens for the signed-in Clerk user (gateway.oauth.downstream).
     apex_base_url: str = "http://localhost:3010"
 
+    # wger fitness server (https://wger.de or a self-hosted instance). Each user pastes their
+    # own wger API key on /connections; there is no deployment-wide key.
+    wger_base_url: str = "https://wger.de"
+    # Language for exercise and ingredient searches when a call does not name one.
+    wger_default_language: str = "en"
+
     # Downstream (Apex) tokens: after verifying the user's Clerk token the gateway mints
     # its own short-lived, Apex-only JWT (see gateway.oauth.downstream). Unencrypted PEM
     # for an EC P-256 or RSA>=2048 key; the public half is served at

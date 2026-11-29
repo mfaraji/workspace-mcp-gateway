@@ -142,6 +142,7 @@ Google OAuth app in testing mode until it passes Google verification.
 - `http://127.0.0.1:8000/mcp/apex-wealth`
 - `http://127.0.0.1:8000/mcp/apex-transactions` (alias of `/mcp/apex`, kept for existing clients)
 - `http://127.0.0.1:8000/mcp/telegram`
+- `http://127.0.0.1:8000/mcp/wger`
 - `http://127.0.0.1:8000/mcp/finance`
 - `http://127.0.0.1:8000/mcp/recipes`
 
@@ -206,6 +207,17 @@ Private Telegram settings routes use the same trusted headers as MCP:
 - `PUT` / `DELETE /api/telegram/connection`
 - `POST /api/telegram/destinations`
 - `POST` / `DELETE /api/telegram/destinations/{alias}`
+
+Fitness (`/mcp/wger`) exposes `system_get_current_time` plus 87 `wger_*` tools backed by a
+[wger](https://wger.de) server (`WGER_BASE_URL`, default wger.de): workout logs and sessions,
+routines, body weight and measurements, the food diary and training analytics. Each user pastes
+their own wger API key on `/connections`; it is validated, encrypted and never reaches the
+model. Deletes ask for confirmation first. Setup and tool list: [docs/wger.md](docs/wger.md).
+
+Private wger routes (browser session + CSRF, like Telegram's):
+
+- `GET /api/wger/status`
+- `PUT` / `DELETE /api/wger/connection`
 
 Recipes (`/mcp/recipes`) exposes `system_get_current_time` plus `recipes_get`,
 `recipes_list`, `recipes_search`, `recipes_save`, `recipes_update`,
@@ -394,4 +406,4 @@ Capella integration tests are opt-in:
 
 ## Connections page
 
-Sign in at `/connections` to see every connector, whether you have connected it, the linked account, and its `/mcp/<slug>` URL. Cards offer Connect/Disconnect (Google), Add API key (Apex) and Connect bot (Telegram) using the existing endpoints. Client tool permissions stay at `/access`.
+Sign in at `/connections` to see every connector, whether you have connected it, the linked account, and its `/mcp/<slug>` URL. Cards offer Connect/Disconnect (Google), Add API key (Apex) Connect bot (Telegram) and Connect (wger API key) using the existing endpoints. Client tool permissions stay at `/access`.

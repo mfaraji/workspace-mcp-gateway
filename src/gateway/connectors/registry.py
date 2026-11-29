@@ -44,6 +44,40 @@ from gateway.providers.registry import ToolRegistry
 from gateway.providers.telegram import read as telegram_read
 from gateway.providers.telegram import write as telegram_write
 from gateway.providers.telegram.client import TELEGRAM_API_KEY
+from gateway.providers.wger import (
+    analytics as wger_analytics,
+)
+from gateway.providers.wger import (
+    body_weight as wger_body_weight,
+)
+from gateway.providers.wger import (
+    equipment as wger_equipment,
+)
+from gateway.providers.wger import (
+    exercises as wger_exercises,
+)
+from gateway.providers.wger import (
+    measurements as wger_measurements,
+)
+from gateway.providers.wger import (
+    nutrition as wger_nutrition,
+)
+from gateway.providers.wger import (
+    profile as wger_profile,
+)
+from gateway.providers.wger import (
+    routines_read as wger_routines_read,
+)
+from gateway.providers.wger import (
+    routines_write as wger_routines_write,
+)
+from gateway.providers.wger import (
+    workout_logs as wger_workout_logs,
+)
+from gateway.providers.wger import (
+    workout_sessions as wger_workout_sessions,
+)
+from gateway.providers.wger.client import WGER_API_KEY
 
 
 def _register_calendar(registry: ToolRegistry, _settings: Settings) -> None:
@@ -127,6 +161,23 @@ def _register_recipes(registry: ToolRegistry, _settings: Settings) -> None:
 def _register_telegram(registry: ToolRegistry, settings: Settings) -> None:
     telegram_read.register(registry)
     telegram_write.register(registry, settings)
+
+
+def _register_wger(registry: ToolRegistry, _settings: Settings) -> None:
+    for module in (
+        wger_profile,
+        wger_exercises,
+        wger_equipment,
+        wger_workout_logs,
+        wger_workout_sessions,
+        wger_body_weight,
+        wger_measurements,
+        wger_nutrition,
+        wger_routines_read,
+        wger_routines_write,
+        wger_analytics,
+    ):
+        module.register(registry)
 
 
 def _google_classify_error(exc: Exception) -> str | None:
@@ -225,6 +276,14 @@ CONNECTORS: list[Connector] = [
         upstream_provider="telegram",
         register=_register_telegram,
         upstream=TELEGRAM_API_KEY,
+    ),
+    Connector(
+        slug="wger",
+        tool_prefix="wger_",
+        display_name="Fitness (wger)",
+        upstream_provider="wger",
+        register=_register_wger,
+        upstream=WGER_API_KEY,
     ),
     Connector(
         slug="finance",
