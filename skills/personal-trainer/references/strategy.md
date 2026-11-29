@@ -1,0 +1,5 @@
+# Strategy
+
+Choose measurable outcomes consistent with the user's goals, availability, baseline, health, and preferences. Prioritize sustainable adherence, strength/function, aerobic fitness, recovery and, when appropriate, gradual changes in body composition. Set milestones and review dates, not guaranteed predictions. Separate strategy (long-term objectives, rules, phases) from routine (specific dated prescriptions). Define training frequency, duration, split, intensity, sets, progression, cardio, activity, nutrition, recovery, and decision thresholds. Make assumptions explicit. For returning beginners, start conservatively; avoid training to failure and abrupt load increases.
+
+When available, use save_coaching_strategy with current expected version, reason, effective date and idempotency key as supported. Preserve prior versions. Do not overwrite unrelated fields. If unavailable, use supported wger fields and routine descriptions as a clearly labeled interim fallback; do not assert structured strategy persistence. Review strategy monthly or when goals, availability, limitations or preferences change. Weekly reviews need not change the strategy.
