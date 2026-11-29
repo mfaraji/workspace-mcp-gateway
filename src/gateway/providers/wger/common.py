@@ -193,6 +193,7 @@ def add_tool(
     *,
     write: bool = False,
     delete: Callable[[Any], str] | None = None,
+    preview: Callable[[Any], str] | None = None,
 ) -> None:
     """Register one ``fitness_<name>`` tool.
 
@@ -201,6 +202,8 @@ def add_tool(
       runs directly (LOW). The user can raise it on the access page.
     * ``delete=<preview>``: a destructive tool; MEDIUM, so the user is asked in chat first,
       with the preview text as the question.
+    * ``preview=<fn>`` (with ``write=True``): the question shown if the user raises this tool to
+      MEDIUM on the access page; it changes nothing while the tool stays LOW.
     """
     mutating = write or delete is not None
     registry.add(
@@ -211,7 +214,7 @@ def add_tool(
             description=description,
             input_model=model,
             handler=handler,
-            preview_builder=delete,
+            preview_builder=delete or preview,
             requires_confirmation=False if write and delete is None else None,
         )
     )

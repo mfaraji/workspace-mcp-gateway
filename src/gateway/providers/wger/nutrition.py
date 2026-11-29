@@ -378,15 +378,24 @@ def _grams(w: WgerClient, entry: dict[str, Any], unit_cache: dict[int, float]) -
     return amount * unit_cache[unit_id]
 
 
-def get_nutrition_summary(args: NutritionSummaryInput, ctx: CallContext, session: Session) -> Any:
-    w = c.api(ctx, session)
-    day = args.when or date.today()
-    entries = w.paginate(
-        "nutritiondiary", 1000, plan=c.uid(args.plan_id), **c.day_range(day, day, "datetime")
-    )
+def _round_macros(totals: dict[str, float]) -> dict[str, Any]:
+    return {
+        "energy_kcal": round(totals["energy"]),
+        "protein_g": round(totals["protein"], 1),
+        "carbohydrates_g": round(totals["carbohydrates"], 1),
+        "fat_g": round(totals["fat"], 1),
+        "fiber_g": round(totals["fiber"], 1),
+    }
+
+
+def _macro_totals(
+    w: WgerClient,
+    entries: list[dict[str, Any]],
+    ingredients: dict[int, dict[str, Any]],
+    units: dict[int, float],
+) -> dict[str, float]:
+    """Sum the macros of diary entries; ``ingredients`` and ``units`` cache the lookups."""
     totals = dict.fromkeys(_MACROS, 0.0)
-    ingredients: dict[int, dict[str, Any]] = {}
-    units: dict[int, float] = {}
     for entry in entries:
         ingredient_id = entry.get("ingredient")
         if not isinstance(ingredient_id, int):
@@ -397,17 +406,46 @@ def get_nutrition_summary(args: NutritionSummaryInput, ctx: CallContext, session
         factor = _grams(w, entry, units) / 100
         for macro in _MACROS:
             totals[macro] += float(ingredients[ingredient_id].get(macro) or 0) * factor
-    return {
-        "date": day.isoformat(),
-        "entries": len(entries),
-        "totals": {
-            "energy_kcal": round(totals["energy"]),
-            "protein_g": round(totals["protein"], 1),
-            "carbohydrates_g": round(totals["carbohydrates"], 1),
-            "fat_g": round(totals["fat"], 1),
-            "fiber_g": round(totals["fiber"], 1),
-        },
+    return totals
+
+
+DIARY_MAX_ENTRIES = 5000
+
+
+def diary_by_day(
+    w: WgerClient, first: date, last: date, plan_id: Any = None
+) -> tuple[dict[str, dict[str, Any]], bool]:
+    """Food diary totals per calendar day between ``first`` and ``last`` (inclusive).
+
+    Only days with at least one entry appear: a day with no diary is *missing*, not zero.
+    Returns ``({"YYYY-MM-DD": {"entries": n, "energy_kcal": ..., ...}}, truncated)``.
+    """
+    entries = w.paginate(
+        "nutritiondiary",
+        DIARY_MAX_ENTRIES,
+        plan=c.uid(plan_id),
+        **c.day_range(first, last, "datetime"),
+    )
+    by_day: dict[str, list[dict[str, Any]]] = {}
+    for entry in entries:
+        by_day.setdefault(str(entry.get("datetime"))[:10], []).append(entry)
+    ingredients: dict[int, dict[str, Any]] = {}
+    units: dict[int, float] = {}
+    out = {
+        day: {"entries": len(rows), **_round_macros(_macro_totals(w, rows, ingredients, units))}
+        for day, rows in sorted(by_day.items())
     }
+    return out, len(entries) >= DIARY_MAX_ENTRIES
+
+
+def get_nutrition_summary(args: NutritionSummaryInput, ctx: CallContext, session: Session) -> Any:
+    w = c.api(ctx, session)
+    day = args.when or date.today()
+    entries = w.paginate(
+        "nutritiondiary", 1000, plan=c.uid(args.plan_id), **c.day_range(day, day, "datetime")
+    )
+    totals = _macro_totals(w, entries, {}, {})
+    return {"date": day.isoformat(), "entries": len(entries), "totals": _round_macros(totals)}
 
 
 def register(registry) -> None:

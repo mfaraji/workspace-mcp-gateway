@@ -369,6 +369,21 @@ _SAFE_FIELDS: dict[str, set[str]] = {
     "fitness_get_personal_records": {"exercise_id", "days"},
     "fitness_get_volume_trend": {"days", "bucket", "metrics"},
     "fitness_compare_periods": {"window_days", "gap_days", "metrics"},
+    # Coaching: ids, versions, flags and section names only. The assessment, goals, notes,
+    # check-in values, reasons, evidence and every prescription stay out of the audit log (the
+    # reasons and evidence live in the user's own Capella plan revisions).
+    "fitness_get_coaching_context": {"lookback_days", "include"},
+    "fitness_save_coaching_strategy": {"expected_version", "review_frequency_days"},
+    "fitness_log_checkin": set(),
+    "fitness_create_workout_plan_batch": {"strategy_id", "strategy_version", "dry_run"},
+    "fitness_rebalance_workout_plan": {
+        "routine_id",
+        "expected_plan_version",
+        "strategy_version",
+        "dry_run",
+        "rollback_to_version",
+        "allow_partial",
+    },
 }
 
 

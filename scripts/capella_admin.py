@@ -51,6 +51,17 @@ def cmd_check(client: CapellaClient, _args: argparse.Namespace) -> int:
         print("KV access ok (collection reachable)")
     repo.query_owned(select="d.id", order_by="d.updated_at DESC, d.id", owner=probe, limit=1)
     print("query ok (owner index usable)")
+    settings = client.settings
+    coaching = OwnedDocumentRepository(
+        client,
+        scope=settings.capella_fitness_scope,
+        collection=settings.capella_fitness_collection,
+        doc_type="coach_idem",
+    )
+    try:
+        coaching.get(probe, uuid.uuid4())
+    except errors.DocumentNotFound:
+        print(f"fitness coaching KV access ok (keyspace {coaching.keyspace}; no index needed)")
     return 0
 
 

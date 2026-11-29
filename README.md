@@ -209,9 +209,11 @@ Private Telegram settings routes use the same trusted headers as MCP:
 - `POST` / `DELETE /api/telegram/destinations/{alias}`
 
 Fitness (`/mcp/fitness`; `/mcp/wger` still serves the same tools) exposes
-`system_get_current_time` plus 87 `fitness_*` tools backed by a
+`system_get_current_time` plus 92 `fitness_*` tools backed by a
 [wger](https://wger.de) server (`WGER_BASE_URL`, default wger.de): workout logs and sessions,
-routines, body weight and measurements, the food diary and training analytics. Each user pastes
+routines, body weight and measurements, the food diary and training analytics, plus five coaching
+tools (context, versioned strategy, whole-plan creation, future-only rebalancing, recovery
+check-ins) that keep personal coaching data encrypted in Capella. Each user pastes
 their own wger API key on `/connections`; it is validated, encrypted and never reaches the
 model. Deletes ask for confirmation first. Setup and tool list: [docs/wger.md](docs/wger.md).
 
