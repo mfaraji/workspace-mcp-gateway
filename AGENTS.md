@@ -289,6 +289,8 @@ Run the server locally: `uv run uvicorn gateway.app:create_app --factory --reloa
 - Keep ruff clean and tests green before considering work done.
 - Never log or persist raw tokens, file contents, or free-text event fields.
 - Use Conventional Commits (`feat:`, `fix:`, `chore:`, `test:`, `docs:`, ...).
+- Commit changes directly to `main` (no feature branch or pull request) unless the user says
+  otherwise for that task.
 
 ## OAuth client permissions
 
