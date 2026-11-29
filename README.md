@@ -407,6 +407,57 @@ uv run pytest
 Capella integration tests are opt-in:
 `CAPELLA_INTEGRATION_TESTS=1 uv run pytest tests/test_capella_integration.py`.
 
+## Web search tokens
+
+`/mcp/web` ("Web Search", available to every signed-in user) serves `web_search` and
+`fetch_page`. `web_search` takes `query`, `max_results` (default 5, max 10) and `depth`
+(`basic` or `deep`); results look the same whichever provider answered. Providers are tried in
+this order: basic search Tavily, Firecrawl, Exa, Linkup; deep search Exa, Linkup, Tavily; page
+fetch Firecrawl, Tavily. Identical searches within 6 hours come from a cache and use no quota.
+
+Each provider can hold any number of tokens. Calls rotate across a provider's working tokens;
+a rate-limited, out-of-quota or invalid token is skipped and the call retries on the next token,
+then the next provider. If everything fails the error names the providers and token nicknames
+tried (never token values).
+
+### Add a token
+
+Tokens have a **nickname** (2-64 characters: lowercase letters, digits, `-`, `_`; starts with a
+letter) that identifies them in logs and errors. Either:
+
+1. **Environment.** Add `nickname=token` to the provider's variable (comma-separated) and
+   restart. Remove a token by deleting its entry.
+
+   ```
+   WEB_SEARCH_TAVILY_TOKENS=main=tvly-xxxx,second=tvly-yyyy
+   WEB_SEARCH_TAVILY_BACKUP_TOKENS=paid=tvly-zzzz   # only used when no regular token works
+   ```
+
+   Variables: `WEB_SEARCH_{TAVILY,FIRECRAWL,EXA,LINKUP}_TOKENS` and `..._BACKUP_TOKENS`. In
+   Docker, set them in `.env` (they are passed through `docker-compose.yml`).
+2. **UI (administrators).** Put your Clerk user id in `GATEWAY_ADMIN_SUBJECTS`, open
+   `/connections`, and use **Manage search tokens** on the Web Search card to add, reset or
+   remove a token. These tokens are encrypted in the database, serve all users, and are always
+   regular priority (only env tokens can be backups). Env tokens appear in the list but can only
+   be changed in the environment.
+
+Tokens belong to one provider *account*: several keys of one account share its rate limit and
+free quota, so add keys from different accounts to add capacity.
+
+### Health and quota
+
+| State | Meaning | Recovers |
+|---|---|---|
+| working | in rotation | - |
+| rate-limited | provider answered 429 | after `Retry-After` (else 60 s) |
+| out of quota | provider said credits are used up, or the gateway's monthly budget is spent | 1st of next month (UTC) |
+| invalid | provider rejected the token | when the token value changes, or an admin presses Reset |
+
+Usage is counted per token per UTC month and a token is skipped *before* it would exceed
+`WEB_SEARCH_<PROVIDER>_MONTHLY_LIMIT` (credits for Tavily/Firecrawl, USD for Exa/Linkup;
+`WEB_SEARCH_BACKUP_MONTHLY_LIMIT` for backups, 0 = no cap). Logger `gateway.web_search` records
+every state change, every failover and one usage line per token per day, by nickname only.
+
 ## Connections page
 
 Sign in at `/connections` to see every connector, whether you have connected it, the linked account, and its `/mcp/<slug>` URL. Cards offer Connect/Disconnect (Google), Add API key (Apex) Connect bot (Telegram) and Connect (wger API key) using the existing endpoints. Client tool permissions stay at `/access`.

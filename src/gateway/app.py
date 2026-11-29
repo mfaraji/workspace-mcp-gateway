@@ -8,6 +8,7 @@ initialized" at request time.
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 from collections.abc import AsyncIterator
 from contextlib import AsyncExitStack
@@ -23,6 +24,7 @@ from gateway.db.engine import check_database
 from gateway.logging import configure_logging
 from gateway.mcp.context import IdentityMiddleware
 from gateway.mcp.server import build_mcp, product_tool_filter
+from gateway.providers.websearch.report import report_loop as web_search_report_loop
 from gateway.storage.capella.client import close_client as close_capella
 
 
@@ -61,12 +63,14 @@ def create_app() -> FastAPI:
 
     @contextlib.asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        report_task = asyncio.create_task(web_search_report_loop(settings))
         try:
             async with AsyncExitStack() as stack:
                 for mcp in mcp_servers.values():
                     await stack.enter_async_context(mcp.session_manager.run())
                 yield
         finally:
+            report_task.cancel()
             # Drain queued audit writes first: they use the shared Capella connection.
             shutdown_audit()
             close_capella()
@@ -111,6 +115,7 @@ def create_app() -> FastAPI:
 
     from gateway.api.drive import router as drive_api_router
     from gateway.api.telegram import router as telegram_api_router
+    from gateway.api.web_search import router as web_search_api_router
     from gateway.api.wger import router as wger_api_router
     from gateway.oauth.clerk_routes import router as clerk_oauth_router
     from gateway.oauth.routes import router as oauth_router
@@ -120,6 +125,7 @@ def create_app() -> FastAPI:
     app.include_router(drive_api_router)
     app.include_router(telegram_api_router)
     app.include_router(wger_api_router)
+    app.include_router(web_search_api_router)
 
     @app.get("/", include_in_schema=False)
     async def index() -> RedirectResponse:

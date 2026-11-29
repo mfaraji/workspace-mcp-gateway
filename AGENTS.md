@@ -173,6 +173,19 @@ with Open WebUI's native tool-server UI:
   intersected with the client grant. Apex re-checks membership and capability itself.
 - `/mcp/finance` (shown as "Market") registers `system_get_current_time` plus `finance_*` read-only
   exchange-rate tools (public API, no per-user credentials; default quote IRR).
+- `/mcp/web` (shown as "Web Search", `AccessMode.AUTHENTICATED_SHARED`, READ-only) registers
+  `system_get_current_time` plus `web_search` and `web_fetch_page`; its own mount exposes them as
+  `web_search` and `fetch_page` (`Connector.google_names`). `providers/websearch/` runs a pool of
+  tokens per provider (Tavily, Firecrawl, Exa, Linkup): `router.py` owns provider order and
+  failover, `pool.py` token health (working / rate_limited / out_of_quota / invalid), monthly
+  usage and round-robin, `adapters/` one httpx adapter per provider that maps results to one shape
+  and classifies HTTP errors into `TokenFailure` (try the next token) or `ProviderFailure`.
+  Tokens come from `WEB_SEARCH_<PROVIDER>[_BACKUP]_TOKENS` (`nickname=token,...`) or, for
+  administrators (`GATEWAY_ADMIN_SUBJECTS`, Clerk subjects), from the encrypted `web_search_tokens`
+  table via the private `/api/web-search` routes on `/connections`. Identify tokens by nickname in
+  logs and errors, never by value; the audit whitelist records `depth`/`max_results` only. Searches
+  are cached in memory for 6 hours (never persisted). Docker only passes the env vars listed in
+  `docker-compose.yml`, so add any new setting there too. See the README ("Web search tokens").
 - `/mcp/recipes` registers `system_get_current_time` plus `recipes_*` tools
   (get/list/search/save/update/delete plus add/delete feedback) backed by Couchbase Capella. Capella is
   optional: without `CAPELLA_*` settings the tools return
@@ -202,6 +215,7 @@ src/gateway/
       connections.py    connection/token persistence + refresh
       calendar/         read.py (read tools), write.py (mutating tools), common.py
     recipes/          Capella-backed recipe book (models, read, write, common)
+    websearch/        web search pool: adapters/, pool, router, cache, store, admin, report
     wger/             wger fitness tools: client.py (HTTP + per-user key), common.py, service.py,
                       metrics.py (shared log totals), coaching/ (Capella-backed coaching tools)
                       (kept as one provider; tools are mounted as the `fitness` connector)

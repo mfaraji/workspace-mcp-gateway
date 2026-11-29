@@ -44,6 +44,7 @@ from gateway.providers.registry import ToolRegistry
 from gateway.providers.telegram import read as telegram_read
 from gateway.providers.telegram import write as telegram_write
 from gateway.providers.telegram.client import TELEGRAM_API_KEY
+from gateway.providers.websearch import read as websearch_read
 from gateway.providers.wger import (
     analytics as wger_analytics,
 )
@@ -150,6 +151,10 @@ def _register_apex_wealth(registry: ToolRegistry, _settings: Settings) -> None:
 
 def _register_none(_registry: ToolRegistry, _settings: Settings) -> None:
     """For alias mounts: their tools are registered by the connector they point at."""
+
+
+def _register_web(registry: ToolRegistry, _settings: Settings) -> None:
+    websearch_read.register(registry)
 
 
 def _register_finance(registry: ToolRegistry, _settings: Settings) -> None:
@@ -308,6 +313,17 @@ CONNECTORS: list[Connector] = [
         upstream_provider="finance",
         register=_register_finance,
         access_mode=AccessMode.AUTHENTICATED_SHARED,
+    ),
+    Connector(
+        # Universal web search. Exposes the bare names ``web_search`` / ``fetch_page`` on its
+        # own mount; ``/mcp`` keeps ``web_search`` / ``web_fetch_page``.
+        slug="web",
+        tool_prefix="web_",
+        display_name="Web Search",
+        upstream_provider="web",
+        register=_register_web,
+        access_mode=AccessMode.AUTHENTICATED_SHARED,
+        google_names={"web_search": "web_search", "web_fetch_page": "fetch_page"},
     ),
     Connector(
         slug="recipes",

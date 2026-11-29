@@ -100,8 +100,8 @@ def test_api_lists_every_connector_without_secrets(monkeypatch):
     # The Google bundle serves every Google connector's tools.
     assert bundles[0]["tool_count"] == 4
     scopes = {c["slug"]: c["scope"] for c in data["connectors"]}
-    assert scopes["finance"] == "universal"
-    assert {v for k, v in scopes.items() if k != "finance"} == {"user"}
+    assert scopes["finance"] == scopes["web"] == "universal"
+    assert {v for k, v in scopes.items() if k not in ("finance", "web")} == {"user"}
     assert not any("token" in k or "key" in k for c in data["connectors"] for k in c)
 
 

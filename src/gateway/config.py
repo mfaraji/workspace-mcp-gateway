@@ -48,6 +48,31 @@ class Settings(BaseSettings):
     # return plain results with no widget metadata. See docs/mcp-apps.md.
     mcp_apps_enabled: bool = False
 
+    # Web search pool (/mcp/web). Tokens are ``nickname=token`` pairs, comma-separated, per
+    # provider; "backup" tokens are only used when every regular token is unavailable.
+    # Secrets: never log them (the pool identifies tokens by nickname only).
+    web_search_tavily_tokens: SecretStr | None = None
+    web_search_tavily_backup_tokens: SecretStr | None = None
+    web_search_firecrawl_tokens: SecretStr | None = None
+    web_search_firecrawl_backup_tokens: SecretStr | None = None
+    web_search_exa_tokens: SecretStr | None = None
+    web_search_exa_backup_tokens: SecretStr | None = None
+    web_search_linkup_tokens: SecretStr | None = None
+    web_search_linkup_backup_tokens: SecretStr | None = None
+    # Gateway-side monthly budget per regular token (credits for Tavily/Firecrawl, USD for
+    # Exa/Linkup). A token is skipped before it would exceed it. 0 disables the cap.
+    web_search_tavily_monthly_limit: float = 1000
+    web_search_firecrawl_monthly_limit: float = 1000
+    web_search_exa_monthly_limit: float = 10.0
+    web_search_linkup_monthly_limit: float = 20.0
+    web_search_backup_monthly_limit: float = 0
+    web_search_cache_ttl_seconds: int = 21600
+    web_search_rate_limit_cooldown_seconds: int = 60
+    web_search_timeout_seconds: float = 20.0
+    # Clerk user ids (comma-separated) who may manage the shared web-search token pool on
+    # /connections. Empty means nobody can; env-configured tokens still work.
+    gateway_admin_subjects: str = ""
+
     token_encryption_key: str
 
     # Compatibility-only inputs: legacy keys/dev bypass are ignored by authentication.

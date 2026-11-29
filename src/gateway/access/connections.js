@@ -22,6 +22,10 @@ function el(tag, props = {}, ...children) {
 }
 
 async function call(method, url, body) {
+  return (await request(method, url, body)).json().catch(() => ({}));
+}
+
+async function request(method, url, body) {
   const response = await fetch(url, {
     method,
     headers: { 'X-CSRF-Token': csrf, ...(body ? { 'Content-Type': 'application/json' } : {}) },
@@ -32,6 +36,7 @@ async function call(method, url, body) {
     try { detail = (await response.json()).detail || ''; } catch { /* ignore */ }
     throw Error(detail || `Request failed (${response.status})`);
   }
+  return response;
 }
 
 async function act(label, fn) {
@@ -54,6 +59,50 @@ function inputRow(c, placeholder, send) {
   save.onclick = () => input.value.trim() && act(`Saving ${c.name}`, () => send(input.value.trim()));
   cancel.onclick = () => row.remove();
   return row;
+}
+
+const POOL = '/api/web-search/tokens';
+const PROVIDERS = ['tavily', 'firecrawl', 'exa', 'linkup'];
+
+function poolRow(t) {
+  const group = t.source === 'env' ? (t.backup ? 'env · backup' : 'env') : 'added here';
+  const budget = t.limit ? `${t.used} / ${t.limit} ${t.unit}` : `${t.used} ${t.unit}`;
+  const until = t.until ? ` until ${t.until.slice(0, 16).replace('T', ' ')}Z` : '';
+  const row = el('li', { className: 'pool-row' },
+    el('span', { className: 'pool-name', textContent: `${t.provider} · ${t.nickname}` }),
+    el('span', { className: 'muted', textContent: group }),
+    el('span', { className: `pill ${t.status === 'working' ? 'available' : 'reauth_required'}`,
+      textContent: t.status.replace('_', ' ') + until }),
+    el('span', { className: 'muted', textContent: `${budget} this month` }));
+  const path = `${POOL}/${encodeURIComponent(t.provider)}/${encodeURIComponent(t.nickname)}`;
+  if (t.status !== 'working') {
+    row.append(el('button', { className: 'secondary', textContent: 'Reset',
+      onclick: () => act('Resetting token', () => call('POST', `${path}/reset`)) }));
+  }
+  if (t.source === 'ui') {
+    row.append(el('button', { className: 'secondary danger', textContent: 'Remove',
+      onclick: () => confirm(`Remove ${t.provider} token ${t.nickname}?`)
+        && act('Removing token', () => call('DELETE', path)) }));
+  }
+  return row;
+}
+
+async function openPool(card) {
+  const existing = card.querySelector('.pool');
+  if (existing) { existing.remove(); return; }
+  const response = await fetch(POOL, { cache: 'no-store' });
+  if (!response.ok) { message('Could not load tokens.', true); return; }
+  const { tokens } = await response.json();
+  const list = el('ul', { className: 'pool-list' }, ...tokens.map(poolRow));
+  if (!tokens.length) list.append(el('li', { className: 'muted', textContent: 'No tokens yet.' }));
+  const provider = el('select', {}, ...PROVIDERS.map(p => el('option', { value: p, textContent: p })));
+  const nickname = el('input', { type: 'text', placeholder: 'Nickname (e.g. main)', autocomplete: 'off' });
+  const token = el('input', { type: 'password', placeholder: 'API token', autocomplete: 'off' });
+  const add = el('button', { className: 'primary', textContent: 'Add token',
+    onclick: () => nickname.value.trim() && token.value.trim() && act('Adding token', () =>
+      call('POST', POOL, { provider: provider.value, nickname: nickname.value.trim(), token: token.value.trim() })) });
+  card.append(el('div', { className: 'pool' }, list,
+    el('div', { className: 'inline-form' }, provider, nickname, token, add)));
 }
 
 function actions(c, card) {
@@ -79,6 +128,9 @@ function actions(c, card) {
         onclick: () => act('Disconnecting Telegram', () => call('DELETE', '/api/telegram/connection'))
       }));
     }
+  } else if (c.action === 'token_pool') {
+    box.append(el('button', { className: 'secondary', textContent: 'Manage search tokens',
+      onclick: () => openPool(card) }));
   } else if (c.action === 'api_key') {
     const path = `/api/${encodeURIComponent(c.slug)}/connection`;
     box.append(el('button', {

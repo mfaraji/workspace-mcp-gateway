@@ -114,6 +114,11 @@ Tasks:
 - `google_tasks_complete_task`
 - `google_tasks_delete_task`
 
+Web search (shared, read-only):
+
+- `web_search`
+- `web_fetch_page` (exposed as `fetch_page` on `/mcp/web`)
+
 ### Naming convention
 
 - **Identity.** Published canonical IDs stay as they are. New gateway-owned tools use

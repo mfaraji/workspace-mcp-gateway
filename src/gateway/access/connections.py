@@ -7,6 +7,7 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
+from gateway.access.admin import is_admin
 from gateway.access.routes import browser_user, owner
 from gateway.config import Settings, get_settings
 from gateway.connectors.apikey import get_api_key_connection
@@ -25,6 +26,7 @@ from gateway.providers.apex.client import (
 from gateway.providers.google.connections import list_connections
 from gateway.providers.google.gmail.sharing import get_sharing
 from gateway.providers.telegram.service import get_connection as get_telegram_connection
+from gateway.providers.websearch.tokens import load_tokens as load_web_tokens
 
 router = APIRouter()
 _DIR = Path(__file__).parent
@@ -74,6 +76,14 @@ def connection_status(
     upstream = connector.upstream
     base = {"status": "available", "account": None, "action": None}
 
+    if connector.slug == "web":
+        # Shared for everyone; only administrators get the token-pool manager.
+        configured = bool(load_web_tokens(settings))
+        return {
+            "status": "available" if configured else "not_configured",
+            "account": None,
+            "action": "token_pool" if is_admin(auth, settings) else None,
+        }
     if connector.access_mode is AccessMode.AUTHENTICATED_SHARED:
         return base
     if connector.slug == "recipes":

@@ -17,6 +17,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     LargeBinary,
+    Numeric,
     String,
     UniqueConstraint,
     false,
@@ -300,3 +301,57 @@ class StagedFile(Base):
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+
+
+class WebSearchToken(Base):
+    """A web-search API token added by an admin on /connections (Fernet-encrypted)."""
+
+    __tablename__ = "web_search_tokens"
+    __table_args__ = (UniqueConstraint("provider", "nickname", name="web_search_token_name"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    provider: Mapped[str] = mapped_column(String(16))
+    nickname: Mapped[str] = mapped_column(String(64))
+    encrypted_token: Mapped[bytes] = mapped_column(LargeBinary)
+    created_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class WebSearchTokenState(Base):
+    """Health of one pool token (env or UI), keyed by provider + nickname."""
+
+    __tablename__ = "web_search_token_state"
+
+    provider: Mapped[str] = mapped_column(String(16), primary_key=True)
+    nickname: Mapped[str] = mapped_column(String(64), primary_key=True)
+    fingerprint: Mapped[str] = mapped_column(String(16))
+    status: Mapped[str] = mapped_column(String(16))
+    until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    reason: Mapped[str] = mapped_column(String(64), default="")
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class WebSearchUsage(Base):
+    """Successful spend per token per calendar month (UTC); ``month`` is ``YYYY-MM``."""
+
+    __tablename__ = "web_search_usage"
+
+    provider: Mapped[str] = mapped_column(String(16), primary_key=True)
+    nickname: Mapped[str] = mapped_column(String(64), primary_key=True)
+    month: Mapped[str] = mapped_column(String(7), primary_key=True)
+    used: Mapped[float] = mapped_column(Numeric(14, 4), default=0)
+    requests: Mapped[int] = mapped_column(default=0)
+
+
+class WebSearchReportDay(Base):
+    """One row per day the usage report was logged (dedupes restarts)."""
+
+    __tablename__ = "web_search_report_days"
+
+    day: Mapped[str] = mapped_column(String(10), primary_key=True)

@@ -18,9 +18,10 @@ from tests.test_clerk_oauth import _settings
 from tests.test_client_access import auth, request, store  # noqa: F401
 
 
-def test_only_finance_is_explicitly_shared():
+def test_only_finance_and_web_are_explicitly_shared():
     assert {c.slug for c in CONNECTORS if c.access_mode is AccessMode.AUTHENTICATED_SHARED} == {
-        "finance"
+        "finance",
+        "web",
     }
     assert by_slug("recipes").access_mode is AccessMode.PERSONAL
 
