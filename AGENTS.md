@@ -68,6 +68,16 @@ with Open WebUI's native tool-server UI:
   predate it keep reading/drafting and get `reauth_required` only on these tools. Still no
   send/reply/forward. The own `/mcp/gmail` mount exposes exactly Google's tool names (bare, no
   widgets; see `Connector.google_names`); `/mcp` and `/mcp/google` keep `google_gmail_*`.
+- `/mcp/wger` registers `system_get_current_time` plus 87 `wger_*` tools for a wger fitness
+  server (`WGER_BASE_URL`; `docs/wger.md`). Each user pastes their own wger API key on
+  `/connections`; it goes through the private `/api/wger` routes (session + CSRF), is stored with
+  `ApiKeyStrategy`/`store_api_key` and is sent as `Authorization: Token`, never through a
+  model-visible tool or into a log, error or audit record. The tools are a clean
+  reimplementation against wger's REST API (wger's own MCP server is AGPL-3.0: do not copy
+  its code or docstrings). Reads run directly, every `wger_delete_*` is MEDIUM with a preview,
+  other writes are LOW. The audit whitelist records ids, enums and units only: never weights,
+  reps, measurements, blood pressure, calories, dates, names, notes or search text. Analytics
+  (`analytics.py`) are computed in the gateway; keep totals out of the model.
 - `/mcp/telegram` registers `system_get_current_time`,
   `telegram_list_destinations`, and `telegram_send_message`. Bot credentials are
   configured through the private HTTP API, never through a model-visible tool.
@@ -170,6 +180,8 @@ src/gateway/
       connections.py    connection/token persistence + refresh
       calendar/         read.py (read tools), write.py (mutating tools), common.py
     recipes/          Capella-backed recipe book (models, read, write, common)
+    wger/             wger fitness tools: client.py (HTTP + per-user key), common.py, service.py
+                      (connect/disconnect), one module per tool group, analytics.py
   storage/capella/  lazy shared Capella client, OwnedDocumentRepository, storage errors
   access/           client grants, `/access` permissions page, `/connections` status page
 migrations/         Alembic migrations

@@ -111,6 +111,7 @@ def create_app() -> FastAPI:
 
     from gateway.api.drive import router as drive_api_router
     from gateway.api.telegram import router as telegram_api_router
+    from gateway.api.wger import router as wger_api_router
     from gateway.oauth.clerk_routes import router as clerk_oauth_router
     from gateway.oauth.routes import router as oauth_router
 
@@ -118,6 +119,7 @@ def create_app() -> FastAPI:
     app.include_router(clerk_oauth_router)
     app.include_router(drive_api_router)
     app.include_router(telegram_api_router)
+    app.include_router(wger_api_router)
 
     @app.get("/", include_in_schema=False)
     async def index() -> RedirectResponse:
