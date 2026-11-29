@@ -119,16 +119,28 @@ class OwnedDocumentRepository:
         return int(result.cas)
 
     def replace(
-        self, owner: uuid.UUID, doc_id: uuid.UUID | str, doc: dict[str, Any], cas: int
+        self,
+        owner: uuid.UUID,
+        doc_id: uuid.UUID | str,
+        doc: dict[str, Any],
+        cas: int,
+        *,
+        expiry: timedelta | None = None,
     ) -> int:
-        """Replace a document only if its CAS still matches; return the new CAS."""
+        """Replace a document only if its CAS still matches; return the new CAS.
+
+        ``expiry`` sets a new retention for the document (a replace otherwise clears it).
+        """
         from couchbase.options import ReplaceOptions
 
         self._assert_owned(owner, doc_id, doc)
         key = self.key(owner, doc_id)
         collection = self._collection()
+        options = ReplaceOptions(cas=int(cas))
+        if expiry is not None:
+            options = ReplaceOptions(cas=int(cas), expiry=expiry)
         try:
-            result = collection.replace(key, doc, ReplaceOptions(cas=int(cas)))
+            result = collection.replace(key, doc, options)
         except Exception as exc:
             raise translate_exception(exc, write=True) from None
         return int(result.cas)

@@ -51,6 +51,9 @@ from gateway.providers.wger import (
     body_weight as wger_body_weight,
 )
 from gateway.providers.wger import (
+    coaching as wger_coaching,
+)
+from gateway.providers.wger import (
     equipment as wger_equipment,
 )
 from gateway.providers.wger import (
@@ -176,6 +179,7 @@ def _register_wger(registry: ToolRegistry, _settings: Settings) -> None:
         wger_routines_read,
         wger_routines_write,
         wger_analytics,
+        wger_coaching,
     ):
         module.register(registry)
 
@@ -284,6 +288,7 @@ CONNECTORS: list[Connector] = [
         upstream_provider="wger",
         register=_register_wger,
         upstream=WGER_API_KEY,
+        error_classifier=classify_storage_error,
     ),
     Connector(
         # The fitness connector used to be mounted at `/mcp/wger` with `wger_*` tool names.

@@ -38,7 +38,8 @@ credentials are never returned or logged.
 ## Data model and isolation
 
 - Namespace: bucket `CAPELLA_BUCKET` (default `personal`), scope `recipes`,
-  collection `recipes`. Future domains get their own scope in the same bucket.
+  collection `recipes`. Future domains get their own scope in the same bucket (the fitness coaching tools use scope
+  `fitness`, collection `coaching`: see [wger.md](wger.md#coaching-data-capella)).
 - Document key: `user::<gateway-user-uuid>::recipe::<recipe-uuid>`.
 - Owner = `CallContext.user_id`, the gateway's canonical user UUID. Tools never
   accept `owner_user_id`, `id` or timestamps from clients (inputs use

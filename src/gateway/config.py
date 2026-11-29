@@ -85,6 +85,9 @@ class Settings(BaseSettings):
     capella_bucket: str = "personal"
     capella_recipes_scope: str = "recipes"
     capella_recipes_collection: str = "recipes"
+    # Fitness coaching documents (strategy, plan revisions, check-ins, idempotency records).
+    capella_fitness_scope: str = "fitness"
+    capella_fitness_collection: str = "coaching"
     # Tool-call audit log (one document per call, expiring after ``audit_retention_days``).
     capella_audit_scope: str = "audit"
     capella_audit_collection: str = "tool_calls"

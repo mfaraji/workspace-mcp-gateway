@@ -68,9 +68,10 @@ with Open WebUI's native tool-server UI:
   predate it keep reading/drafting and get `reauth_required` only on these tools. Still no
   send/reply/forward. The own `/mcp/gmail` mount exposes exactly Google's tool names (bare, no
   widgets; see `Connector.google_names`); `/mcp` and `/mcp/google` keep `google_gmail_*`.
-- `/mcp/fitness` registers `system_get_current_time` plus 87 `fitness_*` tools for a wger fitness
+- `/mcp/fitness` registers `system_get_current_time` plus 92 `fitness_*` tools for a wger fitness
   server (`/mcp/wger` is a hidden alias that serves the same tools; the tools were `wger_*` before
-  migration 0013, which renames stored grants and tier overrides) (`WGER_BASE_URL`; `docs/wger.md`). Each user pastes their own wger API key on
+  migration 0013, which renames stored grants and tier overrides) (`WGER_BASE_URL`;
+  `docs/wger.md`). Each user pastes their own wger API key on
   `/connections`; it goes through the private `/api/wger` routes (session + CSRF), is stored with
   `ApiKeyStrategy`/`store_api_key` and is sent as `Authorization: Token`, never through a
   model-visible tool or into a log, error or audit record. The tools are a clean
@@ -79,6 +80,20 @@ with Open WebUI's native tool-server UI:
   other writes are LOW. The audit whitelist records ids, enums and units only: never weights,
   reps, measurements, blood pressure, calories, dates, names, notes or search text. Analytics
   (`analytics.py`) are computed in the gateway; keep totals out of the model.
+  Five coaching tools (`providers/wger/coaching/`: `get_coaching_context`,
+  `save_coaching_strategy`, `create_workout_plan_batch`, `rebalance_workout_plan`, `log_checkin`)
+  keep what wger cannot in Capella (scope `CAPELLA_FITNESS_SCOPE`, collection
+  `CAPELLA_FITNESS_COLLECTION`, key access only): the **assessment is personal data and is
+  Fernet-encrypted, never sent to wger**; strategy versions and plan revisions are insert-only
+  (inserting N+1 is the commit point, `expected_version` / `expected_plan_version` is the optimistic
+  lock); every write takes a required `idempotency_key` (`coach_idem`, replays also recognised by the
+  stored request fingerprint). wger has no transactions, so writes are compensated: a failed plan
+  build deletes the new routine, a rebalance keeps an undo journal on the plan head (a dead writer's
+  journal is replayed once its lease expires). Rebalance changes are future-only (written at the
+  first unlogged iteration of the day) and never write logs; keep it that way. These tools are LOW
+  with a `preview` for when a user raises the tier; their audit whitelist is ids/versions/flags only
+  (reasons, evidence, assessment and prescriptions live only in the user's Capella documents). All
+  aggregates in the context are computed in the gateway and missing data is `null`, never `0`.
 - `/mcp/telegram` registers `system_get_current_time`,
   `telegram_list_destinations`, and `telegram_send_message`. Bot credentials are
   configured through the private HTTP API, never through a model-visible tool.
@@ -181,7 +196,9 @@ src/gateway/
       connections.py    connection/token persistence + refresh
       calendar/         read.py (read tools), write.py (mutating tools), common.py
     recipes/          Capella-backed recipe book (models, read, write, common)
-    wger/             wger fitness tools: client.py (HTTP + per-user key), common.py, service.py
+    wger/             wger fitness tools: client.py (HTTP + per-user key), common.py, service.py,
+                      metrics.py (shared log totals), coaching/ (Capella-backed coaching tools)
+                      (kept as one provider; tools are mounted as the `fitness` connector)
                       (connect/disconnect), one module per tool group, analytics.py
   storage/capella/  lazy shared Capella client, OwnedDocumentRepository, storage errors
   access/           client grants, `/access` permissions page, `/connections` status page

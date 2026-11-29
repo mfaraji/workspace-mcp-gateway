@@ -17,7 +17,7 @@ from gateway.providers.registry import ToolError, ToolRegistry, published_schema
 from gateway.providers.wger import client as wger_client
 from tests.wger_fakes import BASE, KEY, settings
 
-EXPECTED_TOOLS = 87
+EXPECTED_TOOLS = 92
 
 
 @pytest.fixture(scope="module")
@@ -95,7 +95,17 @@ def test_reads_run_directly_and_writes_are_tiered(specs):
 
 
 def test_read_tools_are_named_like_reads(specs):
-    writes = ("log_", "create_", "update_", "delete_", "add_", "attach_", "set_")
+    writes = (
+        "log_",
+        "create_",
+        "update_",
+        "delete_",
+        "add_",
+        "attach_",
+        "set_",
+        "save_",
+        "rebalance_",
+    )
     for spec in specs:
         name = spec.name.removeprefix("fitness_")
         if name.startswith(writes):
