@@ -13,7 +13,7 @@ import itertools
 import json
 import re
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import httpx
@@ -44,6 +44,8 @@ class _Failure:
     seen: int = 0
     times: int = 1
     fired: int = 0
+    lost_reply: bool = False  # the request is applied, then the connection times out
+    timeout: bool = False  # the request times out before it is applied
 
 
 @dataclass
@@ -62,6 +64,7 @@ class World:
     measurements: list[dict[str, Any]] = field(default_factory=list)
     categories: list[dict[str, Any]] = field(default_factory=list)
     diary: list[dict[str, Any]] = field(default_factory=list)
+    nutrition_plans: list[dict[str, Any]] = field(default_factory=list)
     ingredients: dict[int, dict[str, Any]] = field(default_factory=dict)
     exercises: dict[int, str] = field(default_factory=dict)
     profile: dict[str, Any] = field(default_factory=lambda: {"weight_unit": "kg", "height": 180})
@@ -93,6 +96,27 @@ class World:
             }
         )
 
+    def add_nutrition_plan(self, start: str, end: str | None = None, **goals: Any) -> str:
+        """A wger nutrition plan; ``goals`` are goal_energy, goal_protein, ... (None = unset)."""
+        plan_id = f"00000000-0000-4000-8000-{len(self.nutrition_plans) + 1:012d}"
+        self.nutrition_plans.append(
+            {
+                "id": plan_id,
+                "creation_date": start,
+                "start": start,
+                "end": end,
+                "description": f"plan {len(self.nutrition_plans) + 1}",
+                "only_logging": False,
+                "goal_energy": None,
+                "goal_protein": None,
+                "goal_carbohydrates": None,
+                "goal_fat": None,
+                "goal_fiber": None,
+                **goals,
+            }
+        )
+        return plan_id
+
     def add_weight(self, when: str, kilograms: float) -> None:
         self.weights.append({"id": len(self.weights) + 1, "date": when, "weight": str(kilograms)})
 
@@ -114,11 +138,31 @@ class RoutineWger:
         return WgerClient(BASE, key, http=httpx.Client(transport=httpx.MockTransport(self.handler)))
 
     def fail(
-        self, method: str, pattern: str, *, nth: int = 1, status: int = 500, times: int = 1
+        self,
+        method: str,
+        pattern: str,
+        *,
+        nth: int = 1,
+        status: int = 500,
+        times: int = 1,
+        lost_reply: bool = False,
+        timeout: bool = False,
     ) -> None:
-        """Answer ``status`` to the ``nth`` request matching ``method`` and ``pattern``."""
+        """Answer ``status`` to the ``nth`` request matching ``method`` and ``pattern``.
+
+        ``lost_reply`` applies the request and then times out (the caller cannot know it
+        worked); ``timeout`` times out without applying it.
+        """
         self.failures.append(
-            _Failure(method.upper(), re.compile(pattern), nth, status, times=times)
+            _Failure(
+                method.upper(),
+                re.compile(pattern),
+                nth,
+                status,
+                times=times,
+                lost_reply=lost_reply,
+                timeout=timeout,
+            )
         )
 
     def of(self, method: str, pattern: str, key: str | None = None) -> list[Call]:
@@ -152,6 +196,14 @@ class RoutineWger:
                 rule.seen += 1
                 if rule.seen >= rule.nth and rule.fired < rule.times:
                     rule.fired += 1
+                    if rule.timeout:
+                        raise httpx.ReadTimeout("injected timeout", request=request)
+                    if rule.lost_reply:
+                        try:
+                            self._route(self.world(key), request.method, path, call.params, body)
+                        except _Http:
+                            pass
+                        raise httpx.ReadTimeout("reply lost", request=request)
                     return httpx.Response(rule.status, text="injected failure")
         try:
             status, payload = self._route(self.world(key), request.method, path, call.params, body)
@@ -201,6 +253,7 @@ class RoutineWger:
             "measurement": w.measurements,
             "measurement-category": w.categories,
             "nutritiondiary": w.diary,
+            "nutritionplan": w.nutrition_plans,
         }
         if head in simple and method == "GET" and len(parts) == 1:
             return 200, _page(simple[head], params)
@@ -264,6 +317,11 @@ class RoutineWger:
             if body.get(field_name) not in parent:
                 raise _Http(400, f"unknown {field_name}")
         row = {"id": w.next_id(name), **body}
+        if name == "routine":
+            row["created"] = datetime.now(UTC).isoformat()
+            row.setdefault("is_template", False)  # wger's model defaults
+            row.setdefault("is_public", False)
+            row.setdefault("fit_in_week", False)
         table[row["id"]] = row
         return row
 

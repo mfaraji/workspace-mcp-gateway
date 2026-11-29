@@ -14,7 +14,8 @@ writes) finishes the head update itself, so the head never lags for long.
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from sqlalchemy.orm import Session
 
@@ -115,6 +116,27 @@ def strategy_at(ctx: CallContext, as_of: datetime) -> dict[str, Any] | None:
     return None
 
 
+def resolve_timezone(
+    ctx: CallContext, override: str | None = None, as_of: datetime | None = None
+) -> tuple[ZoneInfo, Literal["input", "assessment", "default"]]:
+    """The calendar the user lives by: the request, else the saved assessment, else UTC.
+
+    Storage trouble never fails the caller: without a readable strategy the answer is UTC.
+    """
+    if override:
+        return ZoneInfo(override), "input"
+    try:
+        doc = strategy_at(ctx, as_of or store.now())
+        name = (
+            ((open_content(doc) if doc else {}).get("assessment") or {}).get("lifestyle") or {}
+        ).get("timezone")
+        if name:
+            return ZoneInfo(name), "assessment"
+    except (storage.StorageError, ToolError, ZoneInfoNotFoundError, ValueError):
+        pass
+    return ZoneInfo("UTC"), "default"
+
+
 def recent_versions(ctx: CallContext, limit: int) -> list[dict[str, Any]]:
     head, _cas = load_head(ctx)
     if head is None:
@@ -150,7 +172,8 @@ def _patch_from(args: m.SaveStrategyInput) -> dict[str, Any]:
         if isinstance(value, list):
             patch[section] = [item.model_dump(mode="json") for item in value]
         elif hasattr(value, "model_dump"):
-            patch[section] = value.model_dump(mode="json", exclude_unset=True)
+            # a null inside a section means "no value given", never "erase this field"
+            patch[section] = value.model_dump(mode="json", exclude_unset=True, exclude_none=True)
         else:
             patch[section] = value
     return patch

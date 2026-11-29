@@ -90,7 +90,13 @@ with Open WebUI's native tool-server UI:
   stored request fingerprint). wger has no transactions, so writes are compensated: a failed plan
   build deletes the new routine, a rebalance keeps an undo journal on the plan head (a dead writer's
   journal is replayed once its lease expires). Rebalance changes are future-only (written at the
-  first unlogged iteration of the day) and never write logs; keep it that way. These tools are LOW
+  first unlogged iteration of the day) and never write logs; keep it that way. An exercise with logged
+  sets is retired (0 sets) or, when substituted, replaced by a new slot entry, never edited under its
+  logs. `adopt_existing` records an untouched routine as plan version 1 with no wger write. Optional
+  fields accept omitted or `null` (null never erases; only `clear_sections`/`clear_fields` do);
+  `ToolRegistry._build_callable` must keep optional/`default_factory` params optional in MCPServer's
+  own argument model (`tests/test_wger_coaching_contract.py`). "Today" is the user's calendar date
+  (`timezone` input, else `assessment.lifestyle.timezone`, else UTC). These tools are LOW
   with a `preview` for when a user raises the tier; their audit whitelist is ids/versions/flags only
   (reasons, evidence, assessment and prescriptions live only in the user's Capella documents). All
   aggregates in the context are computed in the gateway and missing data is `null`, never `0`.

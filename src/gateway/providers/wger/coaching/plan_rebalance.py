@@ -238,7 +238,13 @@ def rebalance_workout_plan(args: RebalanceInput, ctx: CallContext, session: Sess
     request = args.model_dump(mode="json", exclude={"idempotency_key", "dry_run"})
     fingerprint = store.fingerprint(request)
     # Not yours (or not there) is "not_found" before anything else is considered.
-    snap.fetch_structure(w, args.routine_id)
+    live = snap.fetch_structure(w, args.routine_id)
+
+    if args.adopt_existing:
+        with storage_errors(not_found="Plan not found."):
+            if args.dry_run:
+                return _adopt_preview(w, ctx, args, live, effective).model_dump(mode="json")
+            return _adopt(w, ctx, args, live, effective, fingerprint)
 
     if args.dry_run:
         with storage_errors(not_found="Plan not found."):
@@ -299,12 +305,16 @@ def rebalance_workout_plan(args: RebalanceInput, ctx: CallContext, session: Sess
                 journal=lambda undo: plan_store.journal(ctx, handle, undo),
             )
             planner = Planner(applier, live_pctx)
+            live_applied: list[dict[str, Any]] = []
             if target is not None:
-                planner.restore(target)
+                live_applied = [
+                    {**item, "index": i} for i, item in enumerate(planner.restore(target))
+                ]
             else:
                 for index, change in plan.accepted:
                     try:
-                        planner.apply(change)
+                        summary, _changed = planner.apply(change)
+                        live_applied.append({**summary, "index": index})
                     except Rejected as exc:  # the simulation accepted it: wger state moved
                         raise ToolError(
                             "version_conflict",
@@ -312,6 +322,7 @@ def rebalance_workout_plan(args: RebalanceInput, ctx: CallContext, session: Sess
                             "routine changed while rebalancing; nothing was kept, retry",
                         ) from None
             plan.after = applier.state
+            plan.applied = live_applied  # the real ids of anything created, not the simulation's
             plan.warnings = live_pctx.warnings
 
             version = current + 1
@@ -338,6 +349,8 @@ def rebalance_workout_plan(args: RebalanceInput, ctx: CallContext, session: Sess
                 rollback_of=args.rollback_to_version,
                 result=payload,
                 warnings=payload["validation_warnings"],
+                # the routine as it was before the coaching tools first changed it
+                baseline_snapshot=state if current == 0 else None,
             )
             plan_store.commit(ctx, handle, revision)
             committed = True
@@ -351,6 +364,166 @@ def rebalance_workout_plan(args: RebalanceInput, ctx: CallContext, session: Sess
                 raise
             _unwind(ctx, w, held, handle, applier, exc)
             raise
+
+
+# --- adopting an existing routine ----------------------------------------------------------------
+
+
+def _snapshot_counts(state: dict[str, Any]) -> dict[str, int]:
+    days = state["days"]
+    return {
+        "days": len(days),
+        "slots": sum(len(d["slots"]) for d in days),
+        "entries": sum(len(s["entries"]) for d in days for s in d["slots"]),
+        "configs": sum(
+            len(rows) for _d, _s, e in snap.all_entries(state) for rows in e["configs"].values()
+        ),
+    }
+
+
+def _adoption_meta(state: dict[str, Any]) -> dict[str, Any]:
+    """Weekday labels only when the routine is a plain 7-day cycle starting on its start date."""
+    routine, days = state["routine"], state["days"]
+    start = routine.get("start")
+    weekly = len(days) == 7 and not routine.get("fit_in_week") and bool(start)
+    return {
+        "start_weekday": date.fromisoformat(start).isoweekday() if weekly else None,
+        "cycle_flags": [not d["is_rest"] for d in days] or None,
+        "adopted": True,
+    }
+
+
+def _adoption_warnings(state: dict[str, Any], effective: date) -> list[str]:
+    warnings = []
+    counts = _snapshot_counts(state)
+    if not counts["entries"]:
+        warnings.append("the routine has no exercises yet: there is nothing to record")
+    end = state["routine"].get("end")
+    if end and date.fromisoformat(end) < effective:
+        warnings.append(f"the routine ended on {end}")
+    return warnings
+
+
+def _adoption_result(
+    args: RebalanceInput, state: dict[str, Any], effective: date, status: str, warnings: list[str]
+) -> RebalanceResult:
+    counts = _snapshot_counts(state)
+    return RebalanceResult(
+        routine_id=args.routine_id,
+        previous_version=0,
+        new_version=1 if status != "preview" else 0,
+        effective_from=effective.isoformat(),
+        applied_changes=[
+            AppliedChange(
+                index=0,
+                operation="adopt_existing",
+                note=(
+                    f"recorded {counts['entries']} exercise(s) in {counts['days']} day(s) as "
+                    "plan version 1; nothing in wger was changed"
+                ),
+            )
+        ],
+        rejected_changes=[],
+        before_after_diff=[],
+        validation_warnings=warnings,
+        status=status,  # type: ignore[arg-type]
+        adopted={"routine_name": state["routine"].get("name"), **counts},
+    )
+
+
+def _already_tracked(version: int) -> ToolError:
+    return ToolError(
+        "invalid_input",
+        f"this routine is already tracked (plan version {version}); adopt_existing only applies "
+        "to a routine the coaching tools have not touched",
+    )
+
+
+def _adopt_preview(
+    w: WgerClient, ctx: CallContext, args: RebalanceInput, state: dict[str, Any], effective: date
+) -> RebalanceResult:
+    head, _cas = plan_store.load_plan(ctx, args.routine_id)
+    current = int(head["version"]) if head else 0
+    if args.expected_plan_version != current:
+        raise ToolError(
+            "version_conflict",
+            f"expected_plan_version is {args.expected_plan_version} but the plan is at version "
+            f"{current}: call fitness_get_coaching_context and retry",
+        )
+    if current > 0:
+        raise _already_tracked(current)
+    _check_strategy(ctx, args)
+    return _adoption_result(args, state, effective, "preview", _adoption_warnings(state, effective))
+
+
+def _adopt(
+    w: WgerClient,
+    ctx: CallContext,
+    args: RebalanceInput,
+    state: dict[str, Any],
+    effective: date,
+    fingerprint: str,
+) -> dict[str, Any]:
+    """Record the routine as plan version 1. No wger write happens, so there is nothing to undo."""
+    held = store.claim(ctx, TOOL, args.idempotency_key, fingerprint)
+    if held.result is not None:
+        return {**held.result, "status": "already_applied"}
+    head, _cas = plan_store.load_plan(ctx, args.routine_id)
+    stored = _replay(ctx, args, head, fingerprint)
+    if stored is not None:
+        _finish_quietly(ctx, held, stored)
+        return {**stored, "status": "already_applied"}
+    handle: plan_store.PlanHandle | None = None
+    committed = False
+    try:
+        _check_strategy(ctx, args)
+        handle = plan_store.acquire(
+            ctx,
+            w,
+            args.routine_id,
+            expected_version=args.expected_plan_version,
+            live=lambda: (state, _adoption_meta(state)),
+            request_fingerprint=fingerprint,
+        )
+        if int(handle.head["version"]) > 0:
+            raise _already_tracked(int(handle.head["version"]))
+        warnings = [*handle.warnings, *_adoption_warnings(state, effective)]
+        result = _adoption_result(args, state, effective, "adopted", warnings)
+        payload = result.model_dump(mode="json")
+        revision = plan_store.revision_doc(
+            ctx,
+            args.routine_id,
+            1,
+            operation="adopt",
+            fingerprint=fingerprint,
+            snapshot_after=state,
+            meta=_adoption_meta(state),
+            effective_from=effective.isoformat(),
+            reason=args.reason,
+            evidence=[e.model_dump(mode="json") for e in args.evidence],
+            strategy_id=str(strategy.head_id(ctx)) if args.strategy_version else None,
+            strategy_version=args.strategy_version,
+            applied_changes=payload["applied_changes"],
+            rejected_changes=[],
+            diff=[],
+            rollback_of=None,
+            result=payload,
+            warnings=warnings,
+            baseline_snapshot=state,
+        )
+        plan_store.commit(ctx, handle, revision)
+        committed = True
+        _finish_quietly(ctx, held, payload)
+        return payload
+    except storage.AmbiguousWrite:
+        store.abandon(ctx, held)
+        raise
+    except BaseException:
+        if not committed:
+            if handle is not None:
+                plan_store.release(ctx, handle)
+            store.release(ctx, held)
+        raise
 
 
 def _finish_quietly(ctx: CallContext, held: store.Claim, payload: dict[str, Any]) -> None:
@@ -392,7 +565,9 @@ def _unwind(
 
 def _question(args: RebalanceInput) -> str:
     start = args.effective_from or date.today()
-    if args.rollback_to_version is not None:
+    if args.adopt_existing:
+        what = "start tracking this routine as plan version 1 without changing it"
+    elif args.rollback_to_version is not None:
         what = f"restore the future workouts of plan version {args.rollback_to_version}"
     else:
         operations = sorted({ch.operation for ch in args.changes})
@@ -413,8 +588,11 @@ DESCRIPTION = (
     "true returns the before/after diff without writing; rollback_to_version restores an "
     "earlier version's future prescriptions as a NEW version. If any change is rejected nothing "
     "is applied unless allow_partial=true. wger has no transactions: a failure undoes the "
-    "writes made so far. Returns previous_version, new_version, applied_changes, "
-    "rejected_changes, before_after_diff, validation_warnings and status."
+    "writes made so far. adopt_existing=true (with expected_plan_version=0, no changes) brings "
+    "an existing wger routine under version control without changing anything: its current "
+    "prescriptions become plan version 1, optionally linked to strategy_version. Returns "
+    "previous_version, new_version, applied_changes, rejected_changes, before_after_diff, "
+    "validation_warnings, adopted (for an adoption) and status."
 )
 
 

@@ -104,6 +104,8 @@ def test_every_number_is_computed_deterministically_from_the_records(env):
         "end": TODAY.isoformat(),
         "lookback_days": 28,
         "weight_unit": "kg",
+        "timezone": "UTC",
+        "timezone_source": "default",
     }
     perf = ctx["performance"]
     assert perf["training_days"] == 3
@@ -134,8 +136,13 @@ def test_every_number_is_computed_deterministically_from_the_records(env):
     assert rec["average"]["soreness"] is None
 
     adherence = ctx["adherence"]
-    assert (adherence["planned_workouts"], adherence["completed_workouts"]) == (5, 3)
-    assert adherence["completion_rate"] == 0.6
+    counts = adherence["counts"]
+    # today's Upper day is still pending: it is scheduled but not due, so it is not in the rate
+    assert counts["pending"] == 1 and counts["eligible"] == 4 and counts["due"] == 4
+    assert (counts["completed"], counts["partially_completed"], counts["missed"]) == (0, 3, 1)
+    # a recorded zero (4 days were due, none had every set logged), unlike null for "nothing due"
+    assert adherence["completion_rate"] == 0.0
+    assert adherence["set_completion_rate"] == 0.15  # 3 of the 20 prescribed sets were logged
     assert adherence["missed_dates"] == [day(12)]
     assert adherence["unplanned_training_days"] == []
 

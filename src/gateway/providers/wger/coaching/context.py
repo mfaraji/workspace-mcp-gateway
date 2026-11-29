@@ -14,6 +14,7 @@ from collections import defaultdict
 from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal
+from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
@@ -23,9 +24,16 @@ from gateway.providers.registry import ToolError
 from gateway.providers.wger import common as c
 from gateway.providers.wger import metrics, nutrition
 from gateway.providers.wger.client import WgerClient
-from gateway.providers.wger.coaching import checkins, plan_store, store, strategy
+from gateway.providers.wger.coaching import (
+    adherence,
+    checkins,
+    nutrition_plan,
+    plan_store,
+    store,
+    strategy,
+)
 from gateway.providers.wger.coaching import snapshot as snap
-from gateway.providers.wger.coaching.models import Strict
+from gateway.providers.wger.coaching.models import IanaZone, Strict
 from gateway.storage.capella import errors as storage
 
 TOOL = "get_coaching_context"
@@ -72,6 +80,11 @@ class ContextInput(Strict):
         None, description="Sections to return; all of them by default."
     )
     as_of: datetime | None = Field(None, description="Evaluate as of this time; default now (UTC).")
+    timezone: IanaZone | None = Field(
+        None,
+        description="IANA timezone deciding which calendar date 'today' is. Defaults to the "
+        "timezone saved in the strategy assessment, else UTC.",
+    )
 
 
 class DataQuality(BaseModel):
@@ -86,6 +99,8 @@ class Window(BaseModel):
     end: str
     lookback_days: int
     weight_unit: str | None
+    timezone: str = "UTC"
+    timezone_source: Literal["input", "assessment", "default"] = "default"
 
 
 class CoachingContext(BaseModel):
@@ -149,11 +164,18 @@ class _Run:
     def __init__(self, w: WgerClient, ctx: CallContext, args: ContextInput) -> None:
         self.w, self.ctx, self.args = w, ctx, args
         self.as_of = (args.as_of or store.now()).astimezone(UTC)
-        self.today = self.as_of.date()
+        self._cache: dict[str, Any] = {}
+        self.tz, self.tz_source = self._resolve_timezone()
+        self.today = self.as_of.astimezone(self.tz).date()
         self.start = self.today - timedelta(days=args.lookback_days - 1)
         self.quality: dict[str, DataQuality] = {}
-        self._cache: dict[str, Any] = {}
         self.wanted = set(args.include or SECTIONS)
+
+    def _resolve_timezone(self) -> tuple[ZoneInfo, Literal["input", "assessment", "default"]]:
+        return self.cached(
+            "timezone",
+            lambda: strategy.resolve_timezone(self.ctx, self.args.timezone, self.as_of),
+        )
 
     def cached(self, key: str, build: Callable[[], Any]) -> Any:
         if key not in self._cache:
@@ -436,46 +458,27 @@ def _adherence(run: _Run) -> tuple[Any, DataQuality]:
     if found is None:
         return None, DataQuality(status="missing", reason="no active routine to compare against")
     routine_id = found["row"]["id"]
-    sequence = run.sequence(routine_id)
-    logged_days = {metrics.day_of(r) for r in run.logs()}
     sessions = run.w.paginate(
         "workoutsession", 500, **c.day_range(run.start, run.today, "datetime_start")
     )
-    session_days = {str(s.get("datetime_start") or s.get("date") or "")[:10] for s in sessions}
-    done_days = (logged_days | session_days) - {""}
-    planned: list[str] = []
-    for item in sequence:
-        day = item.get("day")
-        when = str(item.get("date"))[:10]
-        if (
-            day
-            and not day.get("is_rest")
-            and run.start.isoformat() <= when <= run.today.isoformat()
-        ):
-            planned.append(when)
-    planned_set = set(planned)
-    completed = sorted(planned_set & done_days)
-    missed = sorted(planned_set - done_days - {run.today.isoformat()})
-    weeks: dict[str, dict[str, int]] = defaultdict(lambda: {"planned": 0, "completed": 0})
-    for when in planned:
-        week = metrics.bucket_key(when, "week")
-        weeks[week]["planned"] += 1
-        weeks[week]["completed"] += 1 if when in done_days else 0
-    data = {
-        "routine_id": routine_id,
-        "planned_workouts": len(planned),
-        "completed_workouts": len(completed),
-        "completion_rate": _r(len(completed) / len(planned)) if planned else None,
-        "missed_dates": missed,
-        "unplanned_training_days": sorted(done_days - planned_set),
-        "weekly": [{"week_start": k, **v} for k, v in sorted(weeks.items())],
-    }
-    quality = (
-        DataQuality(status="ok")
-        if planned
-        else DataQuality(status="missing", reason="no workouts were scheduled in this window")
+    result = adherence.classify(
+        run.sequence(routine_id),
+        run.logs(),
+        sessions,
+        routine_id=routine_id,
+        first=run.start,
+        today=run.today,
     )
-    return data, quality
+    data = {"routine_id": routine_id, "as_of_date": run.today.isoformat(), **result}
+    if not result["workouts"]:
+        return data, DataQuality(
+            status="missing", reason="no workouts were scheduled in this window"
+        )
+    if result["counts"]["eligible"] == 0:
+        return data, DataQuality(
+            status="missing", reason="no scheduled workout is due yet: no rate to report"
+        )
+    return data, DataQuality(status="ok")
 
 
 def _performance(run: _Run) -> tuple[Any, DataQuality]:
@@ -644,31 +647,24 @@ def _body(run: _Run) -> tuple[Any, DataQuality]:
 
 
 def _nutrition(run: _Run) -> tuple[Any, DataQuality]:
+    """Targets (strategy over the active wger plan, see ``nutrition_plan``) and diary actuals.
+
+    Targets do not depend on food having been logged, and a day without diary entries is missing
+    (not counted), never a zero-calorie day.
+    """
     content = run.strategy_content()
-    plan_goals: dict[str, Any] | None = None
-    plan_id = ((content or {}).get("nutrition_strategy") or {}).get("wger_nutrition_plan_id")
-    if plan_id:
-        try:
-            plan = run.w.get(f"nutritionplan/{plan_id}")
-            plan_goals = {
-                "energy_kcal": plan.get("goal_energy"),
-                "protein_g": plan.get("goal_protein"),
-                "carbohydrates_g": plan.get("goal_carbohydrates"),
-                "fat_g": plan.get("goal_fat"),
-                "fiber_g": plan.get("goal_fiber"),
-            }
-        except ToolError as exc:
-            if exc.error_code in _USER_ACTION:
-                raise
     strategy_targets = (content or {}).get("nutrition_strategy") or {}
-    targets = {
-        macro: strategy_targets.get(key)
-        if strategy_targets.get(key) is not None
-        else (plan_goals or {}).get(macro)
-        for macro, key in _TARGET_KEYS.items()
-    }
-    targets = {k: (None if v is None else _r(float(v))) for k, v in targets.items()}
-    by_day, truncated = nutrition.diary_by_day(run.w, run.start, run.today, plan_id)
+    referenced = strategy_targets.get("wger_nutrition_plan_id")
+    plan_note: str | None = None
+    try:
+        plans = run.w.paginate("nutritionplan", 100, ordering="-creation_date")
+    except ToolError as exc:
+        if exc.error_code in _USER_ACTION:
+            raise
+        plans, plan_note = [], f"wger nutrition plans unavailable ({exc.error_code})"
+    resolved = nutrition_plan.resolve(plans, run.today, strategy_targets, referenced)
+    targets = {k: (None if v is None else _r(float(v))) for k, v in resolved["targets"].items()}
+    by_day, truncated = nutrition.diary_by_day(run.w, run.start, run.today)
     days_logged = len(by_day)
     average = {
         macro: _mean([d[macro] for d in by_day.values()]) if by_day else None for macro in _MACROS
@@ -679,21 +675,39 @@ def _nutrition(run: _Run) -> tuple[Any, DataQuality]:
         else None
         for macro in _MACROS
     }
+    sources = set(resolved["target_sources"].values()) - {None}
     data = {
         "targets": targets,
-        "targets_source": "strategy" if strategy_targets else ("wger_plan" if plan_goals else None),
+        "targets_source": (sources.pop() if len(sources) == 1 else "mixed" if sources else None),
+        "target_sources": resolved["target_sources"],
+        "target_conflicts": resolved["conflicts"],
+        "wger_plan": resolved["plan"],
+        "other_wger_plans": resolved["other_plans"],
+        "warnings": resolved["warnings"] + ([plan_note] if plan_note else []),
+        "diary_status": "logged" if by_day else "no_entries",
         "days_logged": days_logged,
+        "days_without_entries": run.args.lookback_days - days_logged,
         "days_in_window": run.args.lookback_days,
         "average_per_logged_day": average,
         "difference_from_target": difference,
         "truncated": truncated,
     }
+    has_targets = any(v is not None for v in targets.values())
     if not by_day:
-        if all(v is None for v in targets.values()):
+        if not has_targets:
             return None, DataQuality(
-                status="missing", reason="no nutrition targets and no food diary entries"
+                status="missing",
+                reason=plan_note
+                or "no nutrition targets and no food diary entries"
+                + (
+                    "; wger plans exist but none is active on this date"
+                    if resolved["other_plans"]
+                    else ""
+                ),
             )
-        return data, DataQuality(status="missing", reason="no food diary entries in this window")
+        return data, DataQuality(
+            status="missing", reason="targets known; no food diary entries in this window"
+        )
     return data, _quality(max(by_day), run.today, STALE_DAYS["nutrition"])
 
 
@@ -787,6 +801,8 @@ def get_coaching_context(args: ContextInput, ctx: CallContext, session: Session)
             end=run.today.isoformat(),
             lookback_days=args.lookback_days,
             weight_unit=unit,
+            timezone=str(run.tz),
+            timezone_source=run.tz_source,
         ),
         data_quality=run.quality,
         **out,

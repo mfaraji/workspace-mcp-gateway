@@ -377,3 +377,211 @@ def test_audit_records_ids_and_flags_only(env):
 
 def test_unauthenticated_calls_are_refused(env):
     assert env.error("create_workout_plan_batch", None, **plan()).error_code == "unauthorized"
+
+
+# --- the preview is the plan, not a summary of it -------------------------------------------------
+
+
+def rich_plan(**over):
+    """A plan using every per-exercise setting the preview has to show."""
+    start = date.today()
+    defaults = dict(
+        name="Full Preview",
+        start_date=start.isoformat(),
+        end_date=(start + timedelta(days=27)).isoformat(),
+        days=[
+            {
+                "name": "Push",
+                "weekday": start.isoweekday(),
+                "description": "Heavy day",
+                "exercises": [
+                    bench(
+                        notes="pause the rep",
+                        progression=[
+                            {"effective_iteration": 2, "weight": 82.5},
+                            {"effective_iteration": 3, "min_reps": 7, "max_reps": 9, "rir": 1},
+                        ],
+                        weight_unit="lb",
+                    ),
+                    squat(2, superset_group="A", unilateral=True, rir=0.5, rest_seconds=90),
+                    {
+                        "exercise_id": 3,
+                        "order": 3,
+                        "sets": 3,
+                        "min_reps": 10,
+                        "superset_group": "A",
+                    },
+                    {
+                        "exercise_id": 5,
+                        "order": 4,
+                        "sets": 1,
+                        "min_reps": 20,
+                        "reps_unit": "minutes",
+                    },
+                ],
+            }
+        ],
+    )
+    return plan(**{**defaults, **over})
+
+
+def test_the_preview_lists_every_prescription_the_real_call_would_store(env):
+    out = env.call("create_workout_plan_batch", "alice", **rich_plan(dry_run=True))
+    assert out["status"] == "preview" and out["routine_id"] is None
+    assert out["routine"]["name"] == "Full Preview"
+    assert out["routine"]["is_public"] is False and out["routine"]["is_template"] is False
+    assert out["schedule"]["mode"] == "weekly" and out["schedule"]["cycle_length_days"] == 7
+    assert out["schedule"]["total_workouts"] == out["total_workouts"]
+    assert [d["generated_rest_day"] for d in out["plan"]].count(True) == 6
+    assert len(out["generated_rest_days"]) == 6
+    assert all(day["slots"] == [] for day in out["plan"] if day["generated_rest_day"])
+
+    push = out["plan"][0]
+    assert push["name"] == "Push" and push["description"] == "Heavy day" and not push["is_rest"]
+    assert [s["superset"] for s in push["slots"]] == [False, True, False]
+    bench_view = push["slots"][0]["exercises"][0]
+    assert bench_view["exercise_name"] == "Bench Press"
+    assert (bench_view["order"], bench_view["slot_entry_order"]) == (1, 1)
+    assert (bench_view["sets"], bench_view["min_reps"], bench_view["max_reps"]) == (4, 6, 8)
+    assert bench_view["reps_unit"] == "repetitions"
+    assert (bench_view["weight"], bench_view["weight_unit"]) == (80, "lb")
+    assert (bench_view["rir"], bench_view["rest_seconds"]) == (2, 120)
+    assert bench_view["notes"] == "pause the rep" and bench_view["unilateral"] is False
+    assert [p["effective_iteration"] for p in bench_view["progression"]] == [2, 3]
+    assert bench_view["progression"][1]["max_reps"] == 9
+    squat_view, row_view = push["slots"][1]["exercises"]
+    assert squat_view["unilateral"] is True and squat_view["notes"] == "(per side)"
+    assert squat_view["superset_group"] == row_view["superset_group"] == "A"
+    assert (squat_view["slot_entry_order"], row_view["slot_entry_order"]) == (1, 2)
+    # not given means null, never a made-up default
+    assert row_view["weight"] is None and row_view["weight_unit"] is None
+    assert row_view["rir"] is None and row_view["rest_seconds"] is None
+    cardio = push["slots"][2]["exercises"][0]
+    assert cardio["reps_unit"] == "minutes" and cardio["weight"] is None
+    assert out["write_counts"]["entries"] == 4 and out["write_counts"]["days"] == 7
+    assert out["planned_writes"] == 1 + sum(
+        out["write_counts"][k] for k in ("days", "slots", "entries", "configs")
+    )
+    assert env.wger.writes() == []
+    assert not [k for k in env.docs() if "coach_" in k]
+
+
+def test_what_the_preview_shows_is_exactly_what_is_sent_to_wger(env):
+    preview = env.call("create_workout_plan_batch", "alice", **rich_plan(dry_run=True))
+    args = rich_plan()
+    created = env.call("create_workout_plan_batch", "alice", **args)
+    assert created["status"] == "created"
+    sent = [c for c in env.wger.writes("key-alice") if c.method == "POST"]
+
+    assert [c.json for c in sent if c.path == "routine"] == [preview["routine"]]
+    days = [c.json for c in sent if c.path == "day"]
+    assert [(d["name"], d["order"], d["is_rest"], d.get("description")) for d in days] == [
+        (d["name"], d["order"], d["is_rest"], d["description"]) for d in preview["plan"]
+    ]
+
+    view = [e for d in preview["plan"] for s in d["slots"] for e in s["exercises"]]
+    entries = [c.json for c in sent if c.path == "slot-entry"]
+    assert len(entries) == len(view)
+    for body, expected in zip(entries, view, strict=True):
+        assert body["exercise"] == expected["exercise_id"]
+        assert body["type"] == expected["entry_type"]
+        assert body.get("comment") == expected["notes"]
+        assert body["order"] == expected["slot_entry_order"]
+
+    previewed = [
+        {k: v for k, v in config.items() if k != "endpoint"} | {"path": config["endpoint"]}
+        for e in view
+        for config in e["persisted_configs"]
+    ]
+    posted = [
+        {k: v for k, v in c.json.items() if k != "slot_entry"} | {"path": c.path}
+        for c in sent
+        if c.path.endswith("-config")
+    ]
+    assert posted == previewed
+    assert len(posted) == preview["write_counts"]["configs"]
+    assert len(sent) == preview["planned_writes"]
+
+
+def test_a_preview_reports_the_same_problems_as_the_real_call(env):
+    bad = rich_plan(days=[{"name": "X" * 21, "exercises": [bench()]}])
+    for dry in (True, False):
+        err = env.error("create_workout_plan_batch", "alice", **{**bad, "dry_run": dry})
+        assert err.error_code == "invalid_input"
+    missing = rich_plan(days=[{"name": "A", "exercises": [bench(exercise_id=999)]}])
+    for dry in (True, False):
+        err = env.error("create_workout_plan_batch", "alice", **{**missing, "dry_run": dry})
+        assert "999" in str(err) and "not in the wger catalog" in str(err)
+    assert env.wger.writes() == []
+
+
+# --- ambiguous upstream timeouts -----------------------------------------------------------------
+
+
+def routines(env, user="alice"):
+    return list(env.world(user).routines.values())
+
+
+def test_a_lost_reply_to_the_routine_post_leaves_no_orphan_and_the_retry_makes_one(env):
+    args = plan()
+    env.wger.fail("POST", r"routine", lost_reply=True)
+    err = env.error("create_workout_plan_batch", "alice", **args)
+    assert err.error_code == "provider_timeout"
+    assert routines(env) == []  # wger did create it; the failed attempt removed the empty orphan
+    retried = env.call("create_workout_plan_batch", "alice", **args)
+    assert retried["status"] == "created"
+    assert len(routines(env)) == 1 and routines(env)[0]["id"] == retried["routine_id"]
+    assert env.call("create_workout_plan_batch", "alice", **args)["status"] == "already_applied"
+    assert len(routines(env)) == 1
+
+
+def test_an_orphan_that_could_not_be_removed_is_cleaned_up_by_the_retry(env):
+    args = plan()
+    env.wger.fail("POST", r"routine", lost_reply=True)
+    env.wger.fail("DELETE", r"routine/\d+")  # the cleanup fails too
+    err = env.error("create_workout_plan_batch", "alice", **args)
+    assert err.error_code == "provider_timeout"
+    assert len(routines(env)) == 1  # the empty orphan is still there
+    # the key is held (not released): the retry removes the orphan before building
+    retried = env.call("create_workout_plan_batch", "alice", **args)
+    assert retried["status"] == "created"
+    assert [r["id"] for r in routines(env)] == [retried["routine_id"]]
+
+
+def test_a_timeout_before_the_request_was_applied_changes_nothing(env):
+    args = plan()
+    env.wger.fail("POST", r"routine", timeout=True)
+    assert env.error("create_workout_plan_batch", "alice", **args).error_code == "provider_timeout"
+    assert routines(env) == []
+    retried = env.call("create_workout_plan_batch", "alice", **args)
+    assert retried["status"] == "created" and len(routines(env)) == 1
+
+
+def test_a_lost_reply_part_way_through_the_build_removes_the_partial_routine(env):
+    args = plan()
+    env.wger.fail("POST", r"slot-entry", nth=2, lost_reply=True)
+    assert env.error("create_workout_plan_batch", "alice", **args).error_code == "provider_timeout"
+    world = env.world("alice")
+    assert not (world.routines or world.days or world.slots or world.entries)
+    assert env.call("create_workout_plan_batch", "alice", **args)["status"] == "created"
+    assert len(routines(env)) == 1
+
+
+def test_orphan_cleanup_never_touches_the_users_own_routines(env):
+    start = date.today()
+    base = {
+        "name": "Upper Lower",
+        "start": start.isoformat(),
+        "end": (start + timedelta(days=27)).isoformat(),
+    }
+    client = env.wger.client("key-alice")
+    old_empty = client.post("routine", base)  # same name and dates, but created long ago
+    old_empty_row = env.world("alice").routines[old_empty["id"]]
+    old_empty_row["created"] = "2020-01-01T00:00:00+00:00"
+    with_days = client.post("routine", base)  # same name and dates, recent, but has content
+    client.post("day", {"routine": with_days["id"], "name": "Mine", "order": 1, "is_rest": False})
+
+    env.wger.fail("POST", r"slot", nth=1, timeout=True)  # make the build fail after the routine
+    env.error("create_workout_plan_batch", "alice", **plan())
+    assert {old_empty["id"], with_days["id"]} <= set(env.world("alice").routines)
+    assert len(routines(env)) == 2  # our own partial routine is gone, theirs are untouched

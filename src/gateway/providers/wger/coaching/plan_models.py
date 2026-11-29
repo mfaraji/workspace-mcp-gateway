@@ -134,6 +134,13 @@ class CreatePlanResult(BaseModel):
     planned_writes: int
     validation_warnings: list[str]
     status: Literal["preview", "created", "already_applied"]
+    # Only on a dry run: the complete normalised plan, built from the same payloads the real
+    # call would send to wger.
+    routine: dict[str, Any] | None = None
+    schedule: dict[str, Any] | None = None
+    plan: list[dict[str, Any]] | None = None
+    generated_rest_days: list[dict[str, Any]] | None = None
+    write_counts: dict[str, int] | None = None
 
 
 # --- rebalance ---------------------------------------------------------------------------------
@@ -256,6 +263,13 @@ class RebalanceInput(Strict):
     rollback_to_version: int | None = Field(
         None, ge=1, description="Restore the future prescriptions of an earlier plan version."
     )
+    adopt_existing: bool = Field(
+        False,
+        description="Bring a routine the coaching tools have not tracked yet under version "
+        "control WITHOUT changing it: its current structure and prescriptions are recorded as "
+        "plan version 1 (ids, logs and prescriptions untouched) and linked to strategy_version "
+        "if given. Use expected_plan_version=0, no changes and no rollback.",
+    )
     allow_partial: bool = Field(
         False, description="Apply the valid changes even if some are rejected."
     )
@@ -264,10 +278,13 @@ class RebalanceInput(Strict):
 
     @model_validator(mode="after")
     def _one_mode(self) -> RebalanceInput:
-        if self.rollback_to_version is not None and self.changes:
-            raise ValueError("rollback_to_version cannot be combined with changes")
-        if self.rollback_to_version is None and not self.changes:
-            raise ValueError("pass changes, or rollback_to_version")
+        modes = [bool(self.changes), self.rollback_to_version is not None, self.adopt_existing]
+        if sum(modes) > 1:
+            raise ValueError(
+                "changes, rollback_to_version and adopt_existing are separate requests: pass one"
+            )
+        if not any(modes):
+            raise ValueError("pass changes, rollback_to_version or adopt_existing=true")
         return self
 
 
@@ -276,6 +293,7 @@ class AppliedChange(BaseModel):
     operation: str
     day_id: int | None = None
     slot_entry_id: int | None = None
+    replaces_slot_entry_id: int | None = None
     exercise_id: int | None = None
     iteration: int | None = None
     effective_date: str | None = None
@@ -298,4 +316,5 @@ class RebalanceResult(BaseModel):
     rejected_changes: list[RejectedChange]
     before_after_diff: list[dict[str, Any]]
     validation_warnings: list[str]
-    status: Literal["preview", "applied", "rejected", "unchanged", "already_applied"]
+    status: Literal["preview", "applied", "adopted", "rejected", "unchanged", "already_applied"]
+    adopted: dict[str, Any] | None = None
