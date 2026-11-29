@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.5.0
+
+- Made illustrated, mobile-friendly exercise-by-exercise workout cards the default for dated workout requests.
+- Added exercise graphics, muscle/equipment labels, form cues and YouTube tutorial guidance with URL verification and search-page fallbacks; explicitly forbid invented video links or timestamps.
+- Clarified treatment of dates outside a routine, trial loads, rest days, image availability, injury caveats and read-only workout presentation.
+- Added `references/workout-presentation.md` and linked it from the entrypoint.
+
 ## 1.4.0
 
 - Assessment contract documented in full: every field and enum, a valid assessment-only example,
