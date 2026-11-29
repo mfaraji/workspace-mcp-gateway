@@ -186,6 +186,7 @@ src/gateway/
   access/           client grants, `/access` permissions page, `/connections` status page
 migrations/         Alembic migrations
 tests/              pytest suite (some DB-backed, auto-skip without Postgres)
+skills/             versioned agent skills (docs only; not in the Docker image, see skills/README.md)
 scripts/            local dev helpers; capella_admin.py (check/indexes/export, operator-only)
 ```
 

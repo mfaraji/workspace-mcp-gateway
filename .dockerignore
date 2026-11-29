@@ -14,3 +14,6 @@ __pycache__
 build
 dist
 *.egg-info
+
+# Agent skills are docs, not part of the server image
+skills
