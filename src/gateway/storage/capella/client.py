@@ -73,9 +73,7 @@ def translate_exception(exc: BaseException, *, write: bool = False) -> errors.St
         return errors.DocumentAlreadyExists()
     if isinstance(exc, cbx.CasMismatchException):
         return errors.VersionConflict()
-    if isinstance(
-        exc, (cbx.AmbiguousTimeoutException, cbx.DurabilitySyncWriteAmbiguousException)
-    ):
+    if isinstance(exc, (cbx.AmbiguousTimeoutException, cbx.DurabilitySyncWriteAmbiguousException)):
         return errors.AmbiguousWrite() if write else errors.StorageUnavailable()
     if isinstance(
         exc,

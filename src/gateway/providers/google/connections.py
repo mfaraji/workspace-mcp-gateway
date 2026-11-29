@@ -281,9 +281,7 @@ def load_credentials(session: Session, conn: ProviderConnection, settings: Setti
         token.encrypted_access_token = cipher.encrypt(creds.token)
         if creds.refresh_token:
             token.encrypted_refresh_token = cipher.encrypt(creds.refresh_token)
-        token.expires_at = (
-            creds.expiry.replace(tzinfo=UTC) if creds.expiry else None
-        )
+        token.expires_at = creds.expiry.replace(tzinfo=UTC) if creds.expiry else None
         session.flush()
 
     return creds

@@ -59,13 +59,13 @@ async def test_summarize_publishes_descriptions_limits_enums_and_defaults():
     assert [name for name, p in props.items() if not p.get("description")] == []
     assert schema["required"] == ["workspace_id"]
 
-    group_by = next(p for p in props["group_by"]["anyOf"] if p.get("type") == "array")
+    group_by = props["group_by"]
+    assert group_by["type"] == ["array", "null"]  # nullable, not an anyOf
     assert group_by["maxItems"] == 2
     assert "category" in group_by["items"]["enum"] and "month" in group_by["items"]["enum"]
     assert props["group_by"]["default"] is None
 
-    category_ids = next(p for p in props["category_ids"]["anyOf"] if p.get("type") == "array")
-    assert category_ids["maxItems"] == 20
+    assert props["category_ids"]["maxItems"] == 20
 
 
 @pytest.mark.asyncio
@@ -84,7 +84,7 @@ async def test_bare_mounts_publish_the_same_field_guidance():
     mcp = build_mcp(_settings(), product_tool_filter("drive"), connector=by_slug("drive"))
     props = (await _published(mcp))["create_file"].input_schema["properties"]
     assert props["name"]["description"] and props["file_ref"]["description"]
-    assert props["mime_type"]["anyOf"][0]["maxLength"] == 127
+    assert props["mime_type"]["maxLength"] == 127
 
 
 def test_limits_are_enforced_by_the_pipeline_not_by_fastmcp():

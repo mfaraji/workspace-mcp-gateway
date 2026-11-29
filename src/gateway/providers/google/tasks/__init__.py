@@ -1,2 +1,1 @@
 """Google Tasks provider tools."""
-

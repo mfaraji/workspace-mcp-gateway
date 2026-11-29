@@ -83,4 +83,3 @@ def register_wealth(registry) -> None:
             handler=list_wealth_workspaces,
         )
     )
-

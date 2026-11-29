@@ -92,9 +92,7 @@ def get_recipe(args: GetRecipeInput, ctx: CallContext, _session: Session) -> Any
     return to_public(doc, cas)
 
 
-def _filters(
-    *, category: str | None, tag: str | None, params: dict[str, Any]
-) -> list[str]:
+def _filters(*, category: str | None, tag: str | None, params: dict[str, Any]) -> list[str]:
     where: list[str] = []
     if category and normalize_text(category):
         params["category"] = normalize_text(category)

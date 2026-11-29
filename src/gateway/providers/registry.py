@@ -37,6 +37,7 @@ from gateway.identity.resolver import get_or_create_user
 from gateway.mcp.context import require_current_user
 from gateway.policy import confirm
 from gateway.providers.base import CallContext, RiskLevel, RiskTier, ToolSpec
+from gateway.providers.schema import normalize_schema
 
 _CONFIRM_PARAM = "confirmation_token"
 
@@ -71,14 +72,69 @@ def _publish_schema(mcp: MCPServer, exposed: str, schema: dict[str, Any]) -> Non
         ) from exc
 
 
-def _validation_message(exc: Exception) -> str:
-    """One short line per problem; never the submitted values or library internals."""
+def _model_at(model: Any, loc: tuple) -> Any:
+    """The pydantic model class that owns the property ``loc`` points at, if any."""
+    import typing
+
+    current = model
+    for part in loc[:-1]:
+        if not isinstance(part, str) or not hasattr(current, "model_fields"):
+            continue  # a list index
+        field = current.model_fields.get(part)
+        if field is None:
+            return None
+        nested = None
+        stack = [field.annotation]
+        while stack:
+            ann = stack.pop()
+            if hasattr(ann, "model_fields"):
+                nested = ann
+                break
+            stack.extend(typing.get_args(ann))
+        if nested is None:
+            return None
+        current = nested
+    return current if hasattr(current, "model_fields") else None
+
+
+def _validation_message(exc: Exception, model: Any = None) -> str:
+    """One actionable line per problem: the path, what is wrong and what is allowed.
+
+    Values are not echoed, except short numbers, booleans and rejected enum choices (so the
+    caller can see what was refused); free text and library internals never appear.
+    """
     if isinstance(exc, ValidationError):
+        import difflib
+
         parts = []
-        for err in exc.errors(include_input=False, include_url=False, include_context=False):
+        for err in exc.errors(include_url=False, include_context=False):
+            loc = tuple(err.get("loc", ()))
+            path = ".".join(str(p) for p in loc)
+            kind = err.get("type", "")
             msg = str(err.get("msg", "invalid value")).removeprefix("Value error, ")
-            loc = ".".join(str(p) for p in err.get("loc", ()))
-            parts.append(f"{loc}: {msg}" if loc else msg)
+            value = err.get("input")
+            if kind == "extra_forbidden":
+                owner = _model_at(model, loc) if model is not None else None
+                allowed = sorted(owner.model_fields) if owner is not None else []
+                msg = "unexpected property"
+                if allowed:
+                    near = difflib.get_close_matches(str(loc[-1]), allowed, n=1, cutoff=0.5)
+                    near = near or [a for a in allowed if a.startswith(str(loc[-1]))][:1]
+                    msg += f" (did you mean '{near[0]}'?)" if near else ""
+                    msg += f"; allowed: {', '.join(allowed)}"
+            elif kind == "missing":
+                msg = "Field required"
+            elif kind in ("literal_error", "enum"):
+                msg += f" (got {value!r})" if isinstance(value, str) and len(value) <= 40 else ""
+            elif (
+                isinstance(value, (int, float))
+                and not isinstance(value, bool)
+                and kind != "missing"
+            ):
+                msg += f" (got {value})"
+            elif kind.endswith("_type") or kind.endswith("_parsing"):
+                msg += f" (got {type(value).__name__})"
+            parts.append(f"{path}: {msg}" if path else msg)
         if parts:
             return "; ".join(parts)
     return "the arguments do not match the tool's input schema"
@@ -233,14 +289,16 @@ def published_schema(spec: ToolSpec) -> dict[str, Any]:
     """The JSON schema ``tools/list`` advertises for ``spec``.
 
     Taken from the provider's input model so descriptions, limits and defaults reach the
-    agent, keeping the inputs flat. Mutating tools also advertise ``confirmation_token``.
+    agent. Nested models are inlined and optional ones are plain nullable types
+    (``providers.schema.normalize_schema``), so the agent sees every property of every
+    object. Mutating tools also advertise ``confirmation_token``.
     """
-    schema = spec.input_model.model_json_schema(by_alias=False)
+    schema = normalize_schema(spec.input_model.model_json_schema(by_alias=False))
     schema.pop("title", None)
     schema.pop("description", None)
     if spec.risk is RiskLevel.MUTATING:
         schema.setdefault("properties", {})[_CONFIRM_PARAM] = {
-            "anyOf": [{"type": "string"}, {"type": "null"}],
+            "type": ["string", "null"],
             "default": None,
             "description": _CONFIRM_PARAM_DESC,
             "title": "Confirmation Token",
@@ -414,7 +472,9 @@ def _execute(
         try:
             model = spec.input_model(**raw_args)
         except Exception as exc:  # pydantic ValidationError et al.
-            raise ToolError("invalid_input", f"invalid input: {_validation_message(exc)}") from exc
+            raise ToolError(
+                "invalid_input", f"invalid input: {_validation_message(exc, spec.input_model)}"
+            ) from exc
         account = getattr(model, "account", None)
         if account:
             ctx = replace(ctx, account=account)

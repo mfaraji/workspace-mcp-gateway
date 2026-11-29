@@ -235,9 +235,7 @@ def free_slots(
 
 def suggest_time(args: SuggestTimeInput, ctx: CallContext, session: Session) -> dict[str, Any]:
     start = _parse_rfc3339(args.time_min, "time_min") if args.time_min else datetime.now(UTC)
-    end = (
-        _parse_rfc3339(args.time_max, "time_max") if args.time_max else start + timedelta(days=7)
-    )
+    end = _parse_rfc3339(args.time_max, "time_max") if args.time_max else start + timedelta(days=7)
     if end <= start:
         raise ToolError("invalid_input", "time_max must be after time_min")
     if end - start > _MAX_WINDOW:
@@ -340,8 +338,7 @@ def register(registry) -> None:
             description=(
                 "List events on a Google calendar, optionally filtered by time or query. "
                 "Do not use event dates returned by this tool as today's date; use "
-                "system_get_current_time for current-date and relative-date context. "
-                + UI_NOTE
+                "system_get_current_time for current-date and relative-date context. " + UI_NOTE
             ),
             input_model=ListEventsInput,
             handler=list_events,

@@ -89,9 +89,7 @@ def get_positions(args: GetPositionsInput, ctx: CallContext, session: Session) -
 
 def list_manual_holdings(args: ListManualHoldingsInput, ctx: CallContext, session: Session) -> Any:
     params = {"accountId": args.account_id} if args.account_id else None
-    return _get(
-        ctx, args.workspace_id, "investments", "/api/wealth/manual-holdings", params
-    )
+    return _get(ctx, args.workspace_id, "investments", "/api/wealth/manual-holdings", params)
 
 
 def get_net_worth_history(args: GetNetWorthHistoryInput, ctx: CallContext, session: Session) -> Any:

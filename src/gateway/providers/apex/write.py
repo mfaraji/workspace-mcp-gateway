@@ -260,9 +260,7 @@ def update_timesheet(args: UpdateTimesheetInput, ctx: CallContext, session: Sess
         workspace_id=args.workspace_id,
         capability="invoicing",
     )
-    return apex_call(
-        settings, creds, "PUT", f"/api/timesheets/{args.timesheet_id}", json=body
-    )
+    return apex_call(settings, creds, "PUT", f"/api/timesheets/{args.timesheet_id}", json=body)
 
 
 def _create_invoice_preview(args: CreateInvoiceInput) -> str:

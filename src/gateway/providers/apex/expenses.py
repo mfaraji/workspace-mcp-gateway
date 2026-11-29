@@ -107,9 +107,7 @@ def decode_inline_receipt(
         raise ToolError("invalid_input", "base64Content decodes to an empty file.")
     if len(data) > MAX_FILE_BYTES:
         raise ToolError("too_large", "File exceeds the 10 MB limit.")
-    return StagedContent(
-        file_name or "receipt", mime, data, hashlib.sha256(data).hexdigest()
-    )
+    return StagedContent(file_name or "receipt", mime, data, hashlib.sha256(data).hexdigest())
 
 
 class ListExpenseCategoriesInput(BaseModel):
@@ -325,9 +323,7 @@ def create_expense(args: CreateExpenseInput, ctx: CallContext, session: Session)
             **expense,
             "receipt_uploaded": False,
             "receipt_error": exc.error_code,
-            "hint": (
-                "Expense created; send the receipt again with apex_upload_expense_receipt."
-            ),
+            "hint": ("Expense created; send the receipt again with apex_upload_expense_receipt."),
         }
 
 
@@ -361,9 +357,7 @@ def upload_receipt(args: UploadExpenseReceiptInput, ctx: CallContext, session: S
 
 def _create_preview(args: CreateExpenseInput) -> str:
     what = f"'{args.merchant}' {args.amount:g} on {args.date}" if args.amount else "from a receipt"
-    return (
-        f"Add expense {what} to your Apex review inbox (workspace {args.workspace_id})."
-    )
+    return f"Add expense {what} to your Apex review inbox (workspace {args.workspace_id})."
 
 
 def _upload_preview(args: UploadExpenseReceiptInput) -> str:
@@ -388,8 +382,7 @@ def register(registry) -> None:
             provider=PROVIDER,
             risk=RiskLevel.MUTATING,
             description=(
-                _FILE_REFERENCES
-                + "Create an expense from a receipt file, or from its details. "
+                _FILE_REFERENCES + "Create an expense from a receipt file, or from its details. "
                 "Books a needs-review expense in the chosen workspace as soon as amount and "
                 "date are known (given, or scanned from the receipt); it stays flagged in the "
                 "user's Apex inbox until they approve it, and rejecting it there moves it to "

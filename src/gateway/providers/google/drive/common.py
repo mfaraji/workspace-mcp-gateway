@@ -175,8 +175,7 @@ def search_files(
         raise classify_google_error(exc) from exc
 
     files = [
-        resolve_shortcut(service, item, tolerate_broken=True)
-        for item in response.get("files", [])
+        resolve_shortcut(service, item, tolerate_broken=True) for item in response.get("files", [])
     ]
     return {
         "files": [compact_metadata(item) for item in files],
@@ -250,9 +249,7 @@ def compact_metadata(item: dict) -> dict:
     size = int(raw_size) if raw_size not in (None, "") else None
     broken = bool(item.get("brokenShortcut"))
     unsupported = bool(
-        mime_type
-        and mime_type.startswith(GOOGLE_NATIVE_PREFIX)
-        and mime_type not in EXPORT_FORMATS
+        mime_type and mime_type.startswith(GOOGLE_NATIVE_PREFIX) and mime_type not in EXPORT_FORMATS
     )
     oversized = size is not None and size > MAX_ATTACHMENT_BYTES
 

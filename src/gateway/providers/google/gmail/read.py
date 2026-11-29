@@ -126,9 +126,7 @@ def search_messages(
     return {"messages": messages[: args.max_results], "next_page_token": next_token}
 
 
-def search_threads(
-    args: SearchThreadsInput, ctx: CallContext, session: Session
-) -> dict[str, Any]:
+def search_threads(args: SearchThreadsInput, ctx: CallContext, session: Session) -> dict[str, Any]:
     """Threads with at least one shared message; only the shared messages are returned."""
     service, conn = gmail_service_and_connection(session, ctx)
     scope = resolve_scope(service, conn)

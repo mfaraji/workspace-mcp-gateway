@@ -39,8 +39,7 @@ def oauth_status(upstream: OAuthStrategy, session, user_id) -> dict:
             "is_default": bool(c.is_default and c.status == "active"),
             "status": (
                 "connected"
-                if c.status == "active"
-                and not set(upstream.required_scopes) - set(c.scopes or [])
+                if c.status == "active" and not set(upstream.required_scopes) - set(c.scopes or [])
                 else "reauth_required"
             ),
             "last_used_at": c.last_used_at.isoformat() if c.last_used_at else None,

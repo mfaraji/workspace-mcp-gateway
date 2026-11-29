@@ -158,9 +158,11 @@ async def callback(request: Request):
     granted = list(creds.scopes or goog.scopes_for_product(product))
     # One connection per product: a single-product start stores that product; the
     # "all" bundle stores one connection (own token copy) for each product granted.
-    products = [goog.normalize_product(product)] if goog.normalize_product(product) else [
-        p for p in goog.PRODUCT_SCOPES if p in goog.OAUTH_ENABLED_PRODUCTS
-    ]
+    products = (
+        [goog.normalize_product(product)]
+        if goog.normalize_product(product)
+        else [p for p in goog.PRODUCT_SCOPES if p in goog.OAUTH_ENABLED_PRODUCTS]
+    )
     onboard: tuple | None = None
     with session_scope() as session:
         from gateway.identity.models import AuthenticatedUser

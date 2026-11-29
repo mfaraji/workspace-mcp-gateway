@@ -42,8 +42,7 @@ class AmbiguousWrite(StorageError):
 
     error_code = "storage_outcome_unknown"
     default_message = (
-        "the write timed out and may or may not have been applied; "
-        "re-read before retrying"
+        "the write timed out and may or may not have been applied; re-read before retrying"
     )
 
 

@@ -136,11 +136,9 @@ def _is_all_day_date(value: str) -> bool:
     return len(value) == 10 and value.count("-") == 2
 
 
-def _event_start_is_past(
-    value: str, time_zone: str | None, now: datetime | None = None
-) -> bool:
+def _event_start_is_past(value: str, time_zone: str | None, now: datetime | None = None) -> bool:
     zone = _zone_or_utc(time_zone)
-    current = (now.astimezone(zone) if now else datetime.now(zone))
+    current = now.astimezone(zone) if now else datetime.now(zone)
 
     if _is_all_day_date(value):
         try:

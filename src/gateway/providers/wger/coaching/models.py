@@ -72,55 +72,182 @@ IdempotencyKey = Annotated[
 
 
 class Demographics(Strict):
-    age_years: int | None = Field(None, ge=10, le=110, description="Age in whole years.")
-    sex: Literal["female", "male", "other"] | None = None
-    height_cm: float | None = Field(None, gt=50, le=260)
+    age_years: int | None = Field(
+        None, ge=10, le=110, description="Age in whole years (not a birthdate)."
+    )
+    sex: Literal["female", "male", "other"] | None = Field(
+        None, description="Used only for estimates such as calorie needs."
+    )
+    height_cm: float | None = Field(None, gt=50, le=260, description="Height in centimetres.")
 
 
 class Experience(Strict):
     level: Literal["beginner", "novice", "intermediate", "advanced"] | None = None
-    years_training: float | None = Field(None, ge=0, le=80)
+    years_training: float | None = Field(
+        None, ge=0, le=80, description="Total years of regular resistance training."
+    )
+    currently_training: bool | None = Field(
+        None, description="Whether the user trains regularly right now."
+    )
+    inactive_months: float | None = Field(
+        None,
+        ge=0,
+        le=600,
+        description="Months since the last period of regular training (0 = training now). "
+        "Use it for a recent layoff, e.g. 30 for 'sedentary for two and a half years'.",
+    )
     notes: str | None = Field(None, max_length=500, description="E.g. returning after a break.")
 
 
 class Lifestyle(Strict):
-    occupation_activity: Literal["sedentary", "light", "moderate", "heavy"] | None = None
-    typical_sleep_hours: float | None = Field(None, ge=0, le=16)
-    stress_level: Scale5 | None = None
+    occupation_activity: Literal["sedentary", "light", "moderate", "heavy"] | None = Field(
+        None, description="How physically active the user's work or daily routine is."
+    )
+    typical_sleep_hours: float | None = Field(
+        None, ge=0, le=16, description="Usual hours of sleep per night."
+    )
+    typical_daily_steps: int | None = Field(
+        None, ge=0, le=100000, description="Usual steps per day (an average, not a target)."
+    )
+    stress_level: Scale5 | None = Field(None, description="1 = calm ... 5 = very stressed.")
     timezone: IanaZone | None = Field(
         None,
         description="IANA timezone, e.g. 'America/Toronto'. The context uses it to decide which "
         "date 'today' is and which nutrition plan and workouts are current.",
     )
-    notes: str | None = Field(None, max_length=500)
+    notes: str | None = Field(
+        None, max_length=500, description="Free text, e.g. sleep pattern or stress sources."
+    )
 
 
 class Preferences(Strict):
-    equipment_ids: list[Annotated[int, Field(ge=1)]] | None = Field(
-        None, max_length=100, description="wger equipment ids the user has access to."
+    training_location: (
+        Literal["commercial_gym", "home_gym", "minimal_home", "outdoors", "none"] | None
+    ) = Field(
+        None,
+        description="Where the user trains: a commercial gym, a home gym with weights, a home "
+        "with minimal equipment, outdoors, or nowhere fixed.",
     )
-    preferred_exercise_ids: list[Annotated[int, Field(ge=1)]] | None = Field(None, max_length=200)
-    avoided_exercise_ids: list[Annotated[int, Field(ge=1)]] | None = Field(None, max_length=200)
-    available_weekdays: list[Weekday] | None = Field(None, max_length=7)
-    session_minutes_max: int | None = Field(None, ge=10, le=300)
+    equipment_ids: list[Annotated[int, Field(ge=1)]] | None = Field(
+        None,
+        max_length=100,
+        description="wger equipment ids the user has access to (find them with the equipment "
+        "list tool). Replaces the whole list when given.",
+    )
+    available_weekdays: list[Weekday] | None = Field(
+        None, max_length=7, description="Weekdays the user CAN train (1 = Monday ... 7 = Sunday)."
+    )
+    preferred_weekdays: list[Weekday] | None = Field(
+        None, max_length=7, description="Weekdays the user would PREFER to train."
+    )
+    sessions_per_week_max: int | None = Field(
+        None, ge=1, le=7, description="The most sessions per week the user can commit to."
+    )
+    session_minutes_max: int | None = Field(
+        None, ge=10, le=300, description="Longest session the user can do, in minutes."
+    )
+    preferred_exercise_ids: list[Annotated[int, Field(ge=1)]] | None = Field(
+        None, max_length=200, description="wger exercise ids the user likes."
+    )
+    avoided_exercise_ids: list[Annotated[int, Field(ge=1)]] | None = Field(
+        None, max_length=200, description="wger exercise ids the user dislikes or wants to skip."
+    )
     notes: str | None = Field(None, max_length=500)
 
 
 class Limitation(Strict):
     area: str = Field(..., min_length=1, max_length=100, description="E.g. 'left shoulder'.")
     severity: Literal["mild", "moderate", "severe"] | None = None
-    avoid_exercise_ids: list[Annotated[int, Field(ge=1)]] | None = Field(None, max_length=100)
-    avoid_muscle_ids: list[Annotated[int, Field(ge=1)]] | None = Field(None, max_length=50)
+    avoid_exercise_ids: list[Annotated[int, Field(ge=1)]] | None = Field(
+        None, max_length=100, description="wger exercise ids to keep out of the plan."
+    )
+    avoid_muscle_ids: list[Annotated[int, Field(ge=1)]] | None = Field(
+        None, max_length=50, description="wger muscle ids to keep out of the plan."
+    )
     notes: str | None = Field(None, max_length=500)
 
 
+Provenance = Literal["measured", "estimated", "user_reported"]
+
+
+class BodyCompositionSources(Strict):
+    """Per-value provenance, for a reading whose values come from different places."""
+
+    weight_kg: Provenance | None = None
+    body_fat_percent: Provenance | None = None
+    lean_mass_kg: Provenance | None = None
+    skeletal_muscle_mass_kg: Provenance | None = None
+
+
+class BodyComposition(Strict):
+    """A dated baseline reading, not a time series.
+
+    Body weight over time belongs in wger (log it with the body weight tool) and circumference
+    style measurements belong in wger measurement categories: reference those with
+    ``measurement_category_ids`` instead of copying their values. Keep here only what wger has no
+    place for (body fat, lean and muscle mass, with where each number came from) and the weight
+    those numbers were taken at.
+    """
+
+    measured_on: date | None = Field(None, description="Date of the reading (YYYY-MM-DD).")
+    source: Provenance | None = Field(
+        None,
+        description="Where the values come from: 'measured' (scale, DEXA, calipers...), "
+        "'estimated' (a formula or visual guess) or 'user_reported' (told by the user). "
+        "Required when any value is given, unless 'sources' covers each value.",
+    )
+    method: str | None = Field(
+        None, max_length=100, description="E.g. 'DEXA', 'smart scale', 'skinfold calipers'."
+    )
+    weight_kg: float | None = Field(None, ge=20, le=400, description="Weight at this reading.")
+    body_fat_percent: float | None = Field(None, ge=2, le=70)
+    lean_mass_kg: float | None = Field(None, ge=10, le=250)
+    skeletal_muscle_mass_kg: float | None = Field(None, ge=5, le=150)
+    sources: BodyCompositionSources | None = Field(
+        None, description="Per-value provenance; overrides 'source' for the values it names."
+    )
+    measurement_category_ids: list[Annotated[str, Field(pattern=UUID_PATTERN)]] | None = Field(
+        None,
+        max_length=30,
+        description="wger measurement category ids (waist, chest, ...) that hold this "
+        "baseline's circumference measurements. Values stay in wger.",
+    )
+    notes: str | None = Field(None, max_length=500)
+
+    @model_validator(mode="after")
+    def _say_where_values_come_from(self) -> BodyComposition:
+        own = self.sources.model_dump() if self.sources else {}
+        missing = [
+            name
+            for name in BodyCompositionSources.model_fields
+            if getattr(self, name) is not None and not (own.get(name) or self.source)
+        ]
+        if missing:
+            raise ValueError(
+                f"say where {missing} come from: set 'source' (measured, estimated or "
+                "user_reported) or 'sources' per value"
+            )
+        return self
+
+
 class Assessment(Strict):
-    demographics: Demographics | None = None
-    experience: Experience | None = None
-    lifestyle: Lifestyle | None = None
-    preferences: Preferences | None = None
+    demographics: Demographics | None = Field(
+        None, description="Age in years, sex and height. Fields you pass are merged."
+    )
+    experience: Experience | None = Field(
+        None, description="Training history and recent inactivity. Fields you pass are merged."
+    )
+    lifestyle: Lifestyle | None = Field(
+        None, description="Sleep, daily activity, stress and timezone. Fields you pass are merged."
+    )
+    preferences: Preferences | None = Field(
+        None, description="Availability, location, equipment and exercise likes. Merged."
+    )
+    body_composition: BodyComposition | None = Field(
+        None, description="A dated baseline reading with its provenance. Fields you pass merge."
+    )
     limitations: list[Limitation] | None = Field(
-        None, max_length=30, description="Replaces the whole list when given."
+        None, max_length=30, description="Injuries and restrictions. Replaces the whole list."
     )
 
 

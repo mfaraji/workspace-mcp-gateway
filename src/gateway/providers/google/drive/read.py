@@ -377,8 +377,7 @@ def register(registry) -> None:
             provider=PROVIDER,
             risk=RiskLevel.READ,
             description=(
-                "Get metadata and attachment compatibility for one Google Drive file. "
-                + UI_NOTE
+                "Get metadata and attachment compatibility for one Google Drive file. " + UI_NOTE
             ),
             input_model=GetFileMetadataInput,
             handler=get_drive_file_metadata,

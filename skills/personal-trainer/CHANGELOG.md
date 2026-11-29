@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.0
+
+- Assessment contract documented in full: every field and enum, a valid assessment-only example,
+  `body_composition` baseline with measured/estimated/user_reported provenance (weight and
+  circumferences stay in wger), partial-update semantics, plans keeping their linked strategy
+  version, and the read-back check after every save.
+- Validation errors now name the path, the allowed properties and a "did you mean" hint.
+
 ## 1.3.0
 
 - Contracts rewritten from the deployed tools (`references/mcp-contracts.md`): inputs, outputs,
