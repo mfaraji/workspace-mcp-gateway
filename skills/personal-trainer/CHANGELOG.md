@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.3.0
+
+- Contracts rewritten from the deployed tools (`references/mcp-contracts.md`): inputs, outputs,
+  omitted/null/empty semantics, idempotency, versions, dry runs and errors for all five coaching tools.
+- Adoption: an existing routine is brought under version control with `fitness_rebalance_workout_plan`
+  `adopt_existing=true` (no tool added; nothing in wger changes).
+- Adherence: explicit workout statuses (`upcoming`, `pending`, `in_progress`, `completed`,
+  `partially_completed`, `missed`); rates use elapsed workouts only and are `null` when nothing is due.
+- Nutrition: targets come from the strategy and the active wger plan even without a food diary; days
+  without entries are missing, not zero.
+- Plan preview (`dry_run`) returns the complete normalised plan; substituting an exercise with logged
+  history keeps the old slot entry and adds a new one.
+- Time zone (`timezone`, or `assessment.lifestyle.timezone`) decides "today"; check-ins follow it.
+
 ## 1.2.0
 
 - Gateway tools were renamed `wger_*` -> `fitness_*` (mount `/mcp/fitness`): updated the fallback tool list.

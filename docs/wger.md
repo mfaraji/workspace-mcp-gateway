@@ -47,13 +47,13 @@ coaching decisions: the model reads data, decides, and the tools store and apply
 
 | Tool | What it does |
 |---|---|
-| `fitness_get_coaching_context` | One read of everything needed to judge progress: assessment, goals with their current value, the strategy in effect, the active routine and its `plan_version`, planned vs completed workouts, per-exercise performance (sets, reps, volume, best sets, average RiR, weekly volume), body weight trend and measurements, nutrition targets vs intake, recovery check-ins and earlier decisions. Input: `lookback_days` (7-180, default 28), `include` (sections), `as_of`. |
+| `fitness_get_coaching_context` | One read of everything needed to judge progress: assessment, goals with their current value, the strategy in effect, the active routine and its `plan_version`, planned vs completed workouts, per-exercise performance (sets, reps, volume, best sets, average RiR, weekly volume), body weight trend and measurements, nutrition targets vs intake, recovery check-ins and earlier decisions. Input: `lookback_days` (7-180, default 28), `include` (sections), `as_of`, `timezone`. |
 | `fitness_save_coaching_strategy` | Saves a new immutable **strategy version**: assessment, goals, training/cardio/nutrition/recovery strategy, adjustment rules, review frequency. Sections you omit keep their value, object sections are merged field by field, lists are replaced whole, `clear_sections` removes one. Needs `expected_version`. |
-| `fitness_create_workout_plan_batch` | Creates a complete private routine in one call: days (weekdays or in order), exercises with sets, rep range, weight, RiR, rest, supersets (`superset_group`), per-side work (`unilateral`), timed/cardio/distance sets (`reps_unit`), bodyweight work and a per-iteration `progression`. `dry_run` previews. |
-| `fitness_rebalance_workout_plan` | Applies explicitly requested changes to **future** workouts: `update_prescription`, `update_progression`, `substitute_exercise`, `add_exercise`, `remove_exercise`, `reorder_exercise`, `update_schedule`. Needs `expected_plan_version`. `dry_run` previews the diff, `rollback_to_version` restores an earlier version as a new one. |
+| `fitness_create_workout_plan_batch` | Creates a complete private routine in one call: days (weekdays or in order), exercises with sets, rep range, weight, RiR, rest, supersets (`superset_group`), per-side work (`unilateral`), timed/cardio/distance sets (`reps_unit`), bodyweight work and a per-iteration `progression`. `dry_run` returns the complete normalised plan (see below). |
+| `fitness_rebalance_workout_plan` | Applies explicitly requested changes to **future** workouts: `update_prescription`, `update_progression`, `substitute_exercise`, `add_exercise`, `remove_exercise`, `reorder_exercise`, `update_schedule`. Needs `expected_plan_version`. `dry_run` previews the diff, `rollback_to_version` restores an earlier version as a new one, `adopt_existing` brings an existing routine under version control without changing it. |
 | `fitness_log_checkin` | One day's recovery check-in (sleep, stress, soreness, energy, resting HR, HRV, steps, notes). wger has nowhere to keep these. |
 
-All four writes need an `idempotency_key`. They are LOW tier (they only touch the user's own
+The strategy, plan and rebalance writes need an `idempotency_key` (a check-in is naturally idempotent). They are LOW tier (they only touch the user's own
 records and can be reverted through plan revisions); raise one on `/access` and the user is asked
 first, with a plain-language question.
 
@@ -77,6 +77,76 @@ index is needed. Setup: create scope `CAPELLA_FITNESS_SCOPE` (default `fitness`)
 (`scripts/capella_admin.py check` verifies it). Without Capella the context still returns its
 wger sections (the others are `unavailable`) and the write tools return `storage_not_configured`.
 
+### Optional fields, null and the MCP layer
+
+An optional field can be left out or sent as `null`; both mean "no value". `null` never erases
+anything, at any depth of a strategy update: only `clear_sections` / `clear_fields` remove data. The
+published schema lists a field as required only when the model requires it, and a contract test
+(`tests/test_wger_coaching_contract.py`) calls the tools through `MCPServer.call_tool` and checks
+that, for every `fitness_*` tool, the fields MCP enforces are exactly the fields the schema calls
+required. (The MCP SDK validates against a model built from the tool's signature before the gateway
+pipeline runs; a `default_factory` field used to be read there as required, and `null` for an
+optional list was refused, see `ToolRegistry._build_callable`.)
+
+### Time zone
+
+"Today" is the user's calendar date. The context takes `timezone` (IANA name); without it the
+`assessment.lifestyle.timezone` saved in the strategy is used, else UTC. `window.timezone` and
+`window.timezone_source` (`input`, `assessment`, `default`) report which. The same rule decides which
+nutrition plan is active, which workouts are due, and the default date of a check-in.
+
+### Workout adherence
+
+Each scheduled training day (from `date-sequence-gym`) gets one status on the user's calendar:
+`upcoming` (after today), `pending` (today, nothing logged), `in_progress` (today, some prescribed
+sets logged or a session opened), `completed` (every prescribed set has a logged set that day; a day
+with no prescription counts when anything was logged), `partially_completed` (an earlier day with some
+sets or a session, not all) or `missed` (an earlier day with nothing). Logs of another routine do not
+count. `excused` is not supported: wger cannot excuse a workout.
+
+`counts` = `scheduled, upcoming, pending, in_progress, due` (before today), `eligible` (`due` plus
+today's workout once completed), `completed, partially_completed, missed`. `completion_rate` =
+completed / eligible and `set_completion_rate` = prescribed sets that were logged / prescribed sets,
+both over eligible workouts only, and both `null` (not 0) when nothing is eligible. Today's unfinished
+workout and future ones never lower a rate.
+
+### Nutrition targets
+
+The context reads the user's wger nutrition plans itself; the strategy need not reference one. A plan
+is `active` when the local date is inside `start..end` (the end date included, no end = open), else
+`future` or `expired`; only an active plan supplies targets, and the others are listed in
+`other_wger_plans`. With several active plans: the one `nutrition_strategy.wger_nutrition_plan_id`
+points at, then one that sets a goal, then the latest start, then the latest creation date, then the
+id; the rest are named in `warnings`. Per macro, a target the strategy sets wins, an unset macro comes
+from the plan, and a macro neither sets is `null`; `target_sources` says which and `target_conflicts`
+lists real disagreements. Targets are returned without any food diary. Intake is averaged over days
+that have diary entries (any plan); a day without entries is missing (`days_without_entries`), never a
+zero-calorie day, and `diary_status` is `no_entries` when none exist.
+
+### Plan preview
+
+`fitness_create_workout_plan_batch` with `dry_run=true` returns `routine` (the body sent to wger),
+`schedule` (weekly or sequential, cycle length, iterations, `total_workouts`), `plan[]` (days, the
+generated rest days flagged, `slots[]` with a `superset` flag) and, for every exercise, its name,
+order, sets, min/max reps and unit, weight and unit, RiR, rest, `unilateral`, `superset_group`, the
+stored notes, `progression` and `persisted_configs` (each config row with its wger endpoint, iteration
+and value), plus `write_counts`, `planned_writes` and `validation_warnings`. Preview and execution
+share the same validation and the same payload builders (`routine_body`, `day_body`, `entry_body`,
+`config_writes`), and a test sends the real call and compares every POST with the preview. Nothing is
+written and no idempotency key is claimed.
+
+### Adopting an existing routine
+
+`fitness_rebalance_workout_plan` with `adopt_existing=true`, `expected_plan_version=0` and no changes
+records a routine the coaching tools have not touched as plan version 1: its current days, slots,
+entries and configs (with the existing ids) become the revision snapshot (also kept as
+`baseline_snapshot`), linked to `strategy_version` if given. It performs no wger write, so there is
+nothing to undo and logs are untouched. It is idempotent (same key, or the same request, returns the
+first result), guarded by `expected_plan_version` (a second adoption is `version_conflict`, or
+`invalid_input` "already tracked" at the right version) and by the plan lease. `dry_run` previews what
+would be recorded. A first rebalance on an untracked routine also stores the pre-change state as
+`baseline_snapshot`.
+
 ### Versions, concurrency and retries
 
 - **Optimistic concurrency.** `expected_version` / `expected_plan_version` must equal the current
@@ -91,7 +161,10 @@ wger sections (the others are `unavailable`) and the write tools return `storage
   schedule, units, progression arithmetic, every exercise id against the catalog, the strategy
   reference) and reports all problems together. Building the routine is compensated: any failure
   deletes the new routine (wger cascades). If that delete fails too, the routine id stays on the
-  idempotency record and the retry with the same key removes the orphan before rebuilding.
+  idempotency record and the retry with the same key removes the orphan before rebuilding. If a
+  timeout hides whether the routine POST itself was applied, the attempt start is recorded and the
+  failure path (or the retry) removes an *empty* routine with this request's name and dates created
+  since then; routines with content, other dates or older creation times are never touched.
 - **Rebalance undo journal.** Every wger write of a rebalance records its inverse, persisted to the
   plan head as it grows. A failure replays it backwards; if the process dies, the next request
   replays it once the 5-minute lease runs out. Changes are first run against an in-memory copy
@@ -104,11 +177,15 @@ wger resolves a prescription per routine **iteration** (a week or cycle): a valu
 iteration N holds until a later one replaces it. A change starts at the first iteration of its day
 that is scheduled on or after `effective_from` (default today, never in the past) and has no logged
 sets yet, so earlier weeks' prescriptions and every logged set stay as they were (logs are never
-written to). Structural edits are made in place so slot-entry ids stay stable; the previous state
-is kept in the plan revisions. Caveats wger forces: renaming, reordering or substituting an
-exercise also shows for earlier weeks (logged sets keep their original exercise); a newly added
-exercise gets 0 sets before it starts; removing an exercise that has logs keeps it with 0 sets from
-the change on (without logs it is deleted); a rollback recreates a deleted entry under a new id.
+written to). Structural edits are made in place so slot-entry ids stay stable, except where that
+would rewrite history; the previous state is kept in the plan revisions. History rules: an exercise
+with logged sets is never edited or deleted under its logs. Removing it keeps the entry with 0 sets
+from the change on (and drops any later `sets` step that would bring it back); substituting it keeps
+the old entry (so earlier weeks and their logs still mean the old exercise) and adds a new entry in
+the same slot from the change on, reported as `slot_entry_id` with `replaces_slot_entry_id`. Without
+logs a substitution edits the entry in place. Other caveats wger forces: renaming or reordering shows
+for earlier weeks; a newly added exercise gets 0 sets before it starts; a rollback recreates a
+deleted entry under a new id. `applied_changes` reports the real ids of anything created.
 Edits made outside these tools are detected and reported as drift; the current wger state is the
 starting point.
 
