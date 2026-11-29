@@ -9,16 +9,49 @@ from __future__ import annotations
 
 from datetime import date, datetime
 from typing import Annotated, Any, Literal
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
 UUID_PATTERN = r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
 
 
 class Strict(BaseModel):
+    """Base of every coaching model.
+
+    ``null`` for a field that has a non-null default (a list, a flag, a priority) means "use the
+    default", exactly like omitting it: MCP clients commonly send ``null`` for an optional they
+    have no value for. A required field sent as ``null`` is still rejected, and a field that is
+    nullable keeps ``null`` as its own value (e.g. ``None`` = "leave unchanged").
+    """
+
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
+    @model_validator(mode="before")
+    @classmethod
+    def _null_means_default(cls, data: Any) -> Any:
+        if not isinstance(data, dict):
+            return data
+        drop = [
+            key
+            for key, value in data.items()
+            if value is None
+            and (field := cls.model_fields.get(key)) is not None
+            and not field.is_required()
+            and (field.default_factory is not None or field.default is not None)
+        ]
+        return {k: v for k, v in data.items() if k not in drop} if drop else data
 
+
+def _known_zone(value: str) -> str:
+    try:
+        ZoneInfo(value)
+    except (ZoneInfoNotFoundError, ValueError):
+        raise ValueError(f"unknown timezone '{value}': use an IANA name") from None
+    return value
+
+
+IanaZone = Annotated[str, Field(max_length=64), AfterValidator(_known_zone)]
 Weekday = Annotated[int, Field(ge=1, le=7, description="ISO weekday: 1 = Monday ... 7 = Sunday.")]
 Scale5 = Annotated[int, Field(ge=1, le=5)]
 IdempotencyKey = Annotated[
@@ -54,6 +87,11 @@ class Lifestyle(Strict):
     occupation_activity: Literal["sedentary", "light", "moderate", "heavy"] | None = None
     typical_sleep_hours: float | None = Field(None, ge=0, le=16)
     stress_level: Scale5 | None = None
+    timezone: IanaZone | None = Field(
+        None,
+        description="IANA timezone, e.g. 'America/Toronto'. The context uses it to decide which "
+        "date 'today' is and which nutrition plan and workouts are current.",
+    )
     notes: str | None = Field(None, max_length=500)
 
 
@@ -262,14 +300,18 @@ class SaveStrategyInput(Strict):
     )
     review_frequency_days: int | None = Field(None, ge=1, le=365)
     clear_sections: list[Section] = Field(
-        default_factory=list, description="Sections to remove entirely."
+        default_factory=list,
+        description="Sections to remove entirely. This is the only way to remove data: omitted "
+        "or null fields (at any depth) mean 'leave as is'. Optional; omit it when clearing "
+        "nothing.",
     )
     reason: str = Field(..., min_length=1, max_length=500, description="Why this version exists.")
     idempotency_key: IdempotencyKey
 
     @model_validator(mode="after")
     def _no_clash(self) -> SaveStrategyInput:
-        clash = set(self.clear_sections) & set(self.model_fields_set)
+        given = {name for name in self.model_fields_set if getattr(self, name) is not None}
+        clash = set(self.clear_sections) & given
         if clash:
             raise ValueError(f"cannot both set and clear: {sorted(clash)}")
         return self
@@ -312,8 +354,13 @@ CheckinField = Literal[
 
 
 class LogCheckinInput(Strict):
+    timezone: IanaZone | None = Field(
+        None,
+        description="IANA timezone deciding which date 'today' is when day is omitted. Defaults "
+        "to the timezone saved in the strategy assessment, else UTC.",
+    )
     day: date | None = Field(
-        None, description="Date of the check-in (YYYY-MM-DD); defaults to today."
+        None, description="Date of the check-in (YYYY-MM-DD); defaults to today in the timezone."
     )
     sleep_hours: float | None = Field(None, ge=0, le=24)
     sleep_quality: Scale5 | None = Field(None, description="1 = poor ... 5 = excellent.")

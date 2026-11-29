@@ -19,7 +19,7 @@ import time
 import uuid
 from collections.abc import Callable, Mapping
 from dataclasses import replace
-from typing import Any
+from typing import Any, Optional
 
 import anyio
 from mcp.server.mcpserver import MCPServer
@@ -182,16 +182,27 @@ class ToolRegistry:
         params = []
         annotations: dict[str, Any] = {}
         for name, field in spec.input_model.model_fields.items():
-            default = inspect.Parameter.empty if field.is_required() else field.default
+            # An optional field is optional here too. ``field.default`` is PydanticUndefined for a
+            # ``default_factory`` field, which MCPServer would read as "required"; take the real
+            # default instead. A client may also send ``null`` for an optional it has no value
+            # for: let that through to the pipeline, whose model decides (and audits) what null
+            # means, rather than failing in MCPServer before any of our code runs.
+            required = field.is_required()
+            default = (
+                inspect.Parameter.empty
+                if required
+                else field.get_default(call_default_factory=True)
+            )
+            annotation = field.annotation if required else Optional[field.annotation]  # noqa: UP045
             params.append(
                 inspect.Parameter(
                     name,
                     inspect.Parameter.KEYWORD_ONLY,
                     default=default,
-                    annotation=field.annotation,
+                    annotation=annotation,
                 )
             )
-            annotations[name] = field.annotation
+            annotations[name] = annotation
 
         # Every mutating tool accepts the token: a user may raise any tool to MEDIUM.
         if spec.risk is RiskLevel.MUTATING:

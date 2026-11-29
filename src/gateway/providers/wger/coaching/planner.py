@@ -212,8 +212,19 @@ class Planner:
                     f"min_reps {low:g} would exceed max_reps {high:g} at iteration {iteration}",
                 )
 
+    def _retire(self, entry: dict[str, Any], iteration: int) -> None:
+        """Stop an entry from ``iteration`` on while earlier weeks (and their logs) keep it.
+
+        Zero sets from ``iteration``, and no later step may bring it back.
+        """
+        self.a.set_config(entry, "sets", iteration, 0)
+        for row in [r for r in entry["configs"]["sets"] if r["iteration"] > iteration]:
+            self.a.delete_config(entry, "sets", row)
+        for row in [r for r in entry["configs"]["max_sets"] if r["iteration"] >= iteration]:
+            self.a.delete_config(entry, "max_sets", row)
+
     def _op_substitute_exercise(self, change: Change) -> tuple[dict, bool]:
-        day, _slot, entry = self._entry(change.slot_entry_id)
+        day, slot, entry = self._entry(change.slot_entry_id)
         self._check_exercise(change.exercise_id)  # type: ignore[arg-type]
         iteration, when = self.target(day)
         if change.prescription is not None:
@@ -222,14 +233,70 @@ class Planner:
                 iteration,
                 {snap.PRESCRIPTION_KEYS[f]: v for f, v in change.prescription.values().items()},
             )
+        if iteration > 1 and self.p.logged_by_entry.get(entry["id"]):
+            return self._substitute_keeping_history(change, day, slot, entry, iteration, when)
         changed = self.a.patch_entry(entry, exercise=change.exercise_id)
         if change.prescription is not None:
             changed |= self._write_values(entry, iteration, change.prescription.values())
-        self.p.warn(
-            f"entry {entry['id']}: the exercise is changed on the existing slot entry, so wger "
-            "also shows it for earlier weeks; logged sets keep their original exercise"
-        )
+        if iteration > 1:
+            self.p.warn(
+                f"entry {entry['id']}: the exercise is changed on the existing slot entry, so "
+                "wger also shows it for earlier weeks; nothing had been logged against it"
+            )
         return self._result(change, day, when, iteration, slot_entry_id=entry["id"]), changed
+
+    def _substitute_keeping_history(
+        self,
+        change: Change,
+        day: dict[str, Any],
+        slot: dict[str, Any],
+        entry: dict[str, Any],
+        iteration: int,
+        when: date,
+    ) -> tuple[dict, bool]:
+        """Sets were logged against this entry, so it keeps its exercise for those weeks.
+
+        The old entry stops at ``iteration`` and a new entry with the new exercise takes over from
+        there, in the same slot (a superset stays a superset). Earlier weeks and their logs still
+        show and point at the original exercise. The new entry starts from what was prescribed.
+        """
+        inherited = {
+            field_name: value
+            for field_name, key in snap.PRESCRIPTION_KEYS.items()
+            if (value := _effective(entry, key, iteration)) is not None
+        }
+        if change.prescription is not None:
+            inherited.update(change.prescription.values())
+        new = self.a.add_entry(
+            slot,
+            change.exercise_id,  # type: ignore[arg-type]
+            order=max(e["order"] for e in slot["entries"]) + 1,
+            entry_type=entry["type"],
+            repetition_unit=entry["repetition_unit"],
+            weight_unit=entry["weight_unit"],
+            comment=entry["comment"],
+        )
+        self.a.set_config(new, "sets", 1, 0)  # earlier weeks never show the new exercise
+        self._write_values(new, iteration, inherited)
+        self._retire(entry, iteration)
+        self.p.warn(
+            f"entry {entry['id']} has logged sets, so it keeps its exercise up to iteration "
+            f"{iteration - 1} and a new slot entry carries the new exercise from iteration "
+            f"{iteration}"
+        )
+        new_id = new["id"] if new["id"] > 0 else None
+        return (
+            self._result(
+                change,
+                day,
+                when,
+                iteration,
+                slot_entry_id=new_id,
+                replaces_slot_entry_id=entry["id"],
+                note=f"new slot entry from iteration {iteration}; {entry['id']} kept for history",
+            ),
+            True,
+        )
 
     def _op_add_exercise(self, change: Change) -> tuple[dict, bool]:
         day = self._day(change.day_id)
@@ -298,9 +365,7 @@ class Planner:
                     "nothing had been logged against it"
                 )
         else:
-            self.a.set_config(entry, "sets", iteration, 0)
-            for row in [r for r in entry["configs"]["max_sets"] if r["iteration"] >= iteration]:
-                self.a.delete_config(entry, "max_sets", row)
+            self._retire(entry, iteration)
             note = f"kept with 0 sets from iteration {iteration}: its past logs stay linked"
         return self._result(change, day, when, iteration, note=note), True
 

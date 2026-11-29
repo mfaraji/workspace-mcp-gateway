@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from gateway.providers.base import CallContext
 from gateway.providers.wger import common as c
 from gateway.providers.wger.coaching import models as m
-from gateway.providers.wger.coaching import store
+from gateway.providers.wger.coaching import store, strategy
 from gateway.storage.capella import errors as storage
 from gateway.storage.capella.models import utc_now_iso
 from gateway.storage.capella.tool_errors import storage_errors
@@ -74,8 +74,10 @@ def _updated_entry(old: dict[str, Any], args: m.LogCheckinInput) -> dict[str, An
 
 
 def log_checkin(args: m.LogCheckinInput, ctx: CallContext, session: Session) -> Any:
-    day = args.day or date.today()
-    if day > date.today() + timedelta(days=1):
+    zone, _source = strategy.resolve_timezone(ctx, args.timezone)
+    today = store.now().astimezone(zone).date()  # the user's calendar, not the server's
+    day = args.day or today
+    if day > today + timedelta(days=1):
         c.invalid("a check-in cannot be dated in the future")
     given = {n for n in m.CHECKIN_FIELDS if getattr(args, n) is not None}
     if not given and args.notes is None and not args.clear_fields:
@@ -123,7 +125,9 @@ DESCRIPTION = (
     "private notes. wger has no place for these, so they are kept in the gateway and read back "
     "by fitness_get_coaching_context. Logging the same date again merges into that day's entry "
     "(only the values you pass change; clear_fields removes values), so retries are safe. "
-    "Values you do not pass stay missing; they are never stored as zero."
+    "The date defaults to today in the user's timezone (timezone input, else the one in the "
+    "strategy assessment, else UTC). Values you do not pass stay missing; they are never stored "
+    "as zero."
 )
 
 
@@ -135,5 +139,5 @@ def register(registry) -> None:
         m.LogCheckinInput,
         log_checkin,
         write=True,
-        preview=lambda a: f"Log a recovery check-in for {a.day or date.today()}.",
+        preview=lambda a: f"Log a recovery check-in for {a.day or 'today'}.",
     )

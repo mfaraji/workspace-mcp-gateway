@@ -16,7 +16,7 @@ rest days; without, the days in the order given.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from sqlalchemy.orm import Session
@@ -24,6 +24,7 @@ from sqlalchemy.orm import Session
 from gateway.providers.base import CallContext
 from gateway.providers.registry import ToolError
 from gateway.providers.wger import common as c
+from gateway.providers.wger import metrics
 from gateway.providers.wger.client import WgerClient
 from gateway.providers.wger.coaching import plan_store, store, strategy
 from gateway.providers.wger.coaching import snapshot as snap
@@ -279,38 +280,75 @@ def build_draft(args: CreatePlanInput, w: WgerClient, ctx: CallContext) -> Draft
     )
 
 
+# --- what gets written: one definition shared by the preview and the build ------------------------
+
+
+def routine_body(args: CreatePlanInput, draft: Draft) -> dict[str, Any]:
+    return c.body(
+        name=args.name,
+        description=args.description,
+        start=draft.start.isoformat(),
+        end=draft.end.isoformat(),
+        fit_in_week=False,
+        is_template=False,
+        is_public=False,
+    )
+
+
+def day_body(routine_id: int | None, day: DraftDay, order: int) -> dict[str, Any]:
+    return c.body(
+        routine=routine_id,
+        name=day.name,
+        description=day.description or None,
+        is_rest=day.is_rest,
+        order=order,
+    )
+
+
+def entry_body(
+    slot_id: int | None, spec: ExerciseSpec, weight_unit: int | None, comment: str, order: int
+) -> dict[str, Any]:
+    return c.body(
+        slot=slot_id,
+        exercise=spec.exercise_id,
+        type=spec.entry_type,
+        repetition_unit=c.repetition_unit_id(spec.reps_unit),
+        weight_unit=weight_unit,
+        comment=comment or None,
+        order=order,
+    )
+
+
+def config_writes(entry_id: int | None, spec: ExerciseSpec) -> list[tuple[str, dict[str, Any]]]:
+    """``(wger endpoint, body)`` of every config POSTed for one exercise, in write order."""
+    return [
+        (
+            snap.endpoint(key),
+            {
+                "slot_entry": entry_id,
+                "iteration": iteration,
+                "value": snap.wire_value(key, value),
+                "operation": "r",
+                "step": "na",
+                "repeat": True,
+            },
+        )
+        for key, iteration, value in entry_configs(spec)
+    ]
+
+
 # --- writing -------------------------------------------------------------------------------------
 
 
 def _build(w: WgerClient, args: CreatePlanInput, draft: Draft, on_routine) -> dict[str, Any]:
-    routine = w.post(
-        "routine",
-        c.body(
-            name=args.name,
-            description=args.description,
-            start=draft.start.isoformat(),
-            end=draft.end.isoformat(),
-            fit_in_week=False,
-            is_template=False,
-            is_public=False,
-        ),
-    )
+    routine = w.post("routine", routine_body(args, draft))
     routine_id = routine["id"]
     on_routine(routine_id)
     days_out: list[DayOut] = []
     entries_out: list[SlotEntryOut] = []
     configs = slots_made = entries_made = 0
     for order, day in enumerate(draft.days, start=1):
-        made = w.post(
-            "day",
-            c.body(
-                routine=routine_id,
-                name=day.name,
-                description=day.description or None,
-                is_rest=day.is_rest,
-                order=order,
-            ),
-        )
+        made = w.post("day", day_body(routine_id, day, order))
         weekday = (
             snap.weekday_of(order, draft.start_weekday) if draft.start_weekday else day.weekday
         )
@@ -330,15 +368,7 @@ def _build(w: WgerClient, args: CreatePlanInput, draft: Draft, on_routine) -> di
             for entry_order, (spec, weight_unit, comment) in enumerate(slot.entries, start=1):
                 made_entry = w.post(
                     "slot-entry",
-                    c.body(
-                        slot=made_slot["id"],
-                        exercise=spec.exercise_id,
-                        type=spec.entry_type,
-                        repetition_unit=c.repetition_unit_id(spec.reps_unit),
-                        weight_unit=weight_unit,
-                        comment=comment or None,
-                        order=entry_order,
-                    ),
+                    entry_body(made_slot["id"], spec, weight_unit, comment, entry_order),
                 )
                 entries_made += 1
                 entries_out.append(
@@ -351,18 +381,8 @@ def _build(w: WgerClient, args: CreatePlanInput, draft: Draft, on_routine) -> di
                         slot_entry_id=made_entry["id"],
                     )
                 )
-                for key, iteration, value in entry_configs(spec):
-                    w.post(
-                        snap.endpoint(key),
-                        {
-                            "slot_entry": made_entry["id"],
-                            "iteration": iteration,
-                            "value": snap.wire_value(key, value),
-                            "operation": "r",
-                            "step": "na",
-                            "repeat": True,
-                        },
-                    )
+                for endpoint, body in config_writes(made_entry["id"], spec):
+                    w.post(endpoint, body)
                     configs += 1
     return {
         "routine_id": routine_id,
@@ -405,6 +425,41 @@ def _discard(w: WgerClient, routine_id: int | None) -> bool:
     return True
 
 
+ORPHAN_WINDOW = timedelta(minutes=2)  # wger and gateway clocks may differ a little
+
+
+def _clear_orphans(
+    w: WgerClient, args: CreatePlanInput, draft: Draft, since: datetime
+) -> tuple[bool, list[int]]:
+    """Remove a routine an earlier attempt may have created without learning its id.
+
+    A request whose reply never arrived (a timeout) may still have been applied. Such a routine
+    is empty (nothing else was written yet), has exactly this request's name and dates, and was
+    created after the attempt began. Returns ``(clean, removed_ids)``; ``clean`` is false when
+    wger could not be asked or a match could not be deleted.
+    """
+    removed: list[int] = []
+    try:
+        rows = w.paginate("routine", 50, is_template=False, ordering="-created")
+        for row in rows:
+            created = row.get("created")
+            if (
+                row.get("name") != args.name
+                or str(row.get("start"))[:10] != draft.start.isoformat()
+                or str(row.get("end"))[:10] != draft.end.isoformat()
+                or not created
+                or store.parse_iso(str(created)) < since - ORPHAN_WINDOW
+                or w.paginate("day", 1, routine=row["id"])
+            ):
+                continue
+            if not _discard(w, row["id"]):
+                return False, removed
+            removed.append(row["id"])
+    except ToolError:
+        return False, removed
+    return True, removed
+
+
 def _result(
     draft: Draft,
     status: str,
@@ -425,8 +480,43 @@ def _result(
     )
 
 
-def _preview(draft: Draft) -> CreatePlanResult:
-    days, entries = [], []
+def _exercise_view(
+    spec: ExerciseSpec, weight_unit: int | None, comment: str, entry_order: int, name: str | None
+) -> dict[str, Any]:
+    """One exercise as it will be stored: the normalised prescription and its wger configs."""
+    body = entry_body(None, spec, weight_unit, comment, entry_order)
+    return {
+        "exercise_id": spec.exercise_id,
+        "exercise_name": name,
+        "order": spec.order,
+        "slot_entry_order": entry_order,
+        "entry_type": spec.entry_type,
+        "sets": spec.sets,
+        "min_reps": spec.min_reps,
+        "max_reps": spec.max_reps,
+        "reps_unit": spec.reps_unit,
+        "weight": spec.weight,
+        "weight_unit": c.weight_unit_name(weight_unit),
+        "rir": spec.rir,
+        "rest_seconds": spec.rest_seconds,
+        "unilateral": spec.unilateral,
+        "superset_group": spec.superset_group,
+        "notes": body.get("comment"),
+        "progression": [step.model_dump(mode="json") for step in spec.progression],
+        "persisted_configs": [
+            {"endpoint": endpoint, **{k: v for k, v in config.items() if k != "slot_entry"}}
+            for endpoint, config in config_writes(None, spec)
+        ],
+    }
+
+
+def _preview(
+    draft: Draft, args: CreatePlanInput, names: dict[int, str | None] | None = None
+) -> CreatePlanResult:
+    """The dry-run answer: everything the real call would persist, and nothing written."""
+    names = names or {}
+    days, entries, plan, generated = [], [], [], []
+    slots_total = entries_total = configs_total = 0
     for order, day in enumerate(draft.days, start=1):
         weekday = (
             snap.weekday_of(order, draft.start_weekday) if draft.start_weekday else day.weekday
@@ -441,8 +531,17 @@ def _preview(draft: Draft) -> CreatePlanResult:
                 generated=day.generated,
             )
         )
-        for slot in day.slots:
-            for spec, _unit, _comment in slot.entries:
+        if day.generated:
+            generated.append({"order": order, "weekday": weekday, "name": day.name})
+        slot_views = []
+        for slot_order, slot in enumerate(day.slots, start=1):
+            slots_total += 1
+            views = []
+            for entry_order, (spec, unit, comment) in enumerate(slot.entries, start=1):
+                entries_total += 1
+                view = _exercise_view(spec, unit, comment, entry_order, names.get(spec.exercise_id))
+                configs_total += len(view["persisted_configs"])
+                views.append(view)
                 entries.append(
                     SlotEntryOut(
                         day_id=None,
@@ -453,14 +552,53 @@ def _preview(draft: Draft) -> CreatePlanResult:
                         slot_entry_id=None,
                     )
                 )
-    return _result(draft, "preview", None, days, entries)
+            slot_views.append(
+                {"slot_order": slot_order, "superset": len(views) > 1, "exercises": views}
+            )
+        body = day_body(None, day, order)
+        plan.append(
+            {
+                "order": order,
+                "name": day.name,
+                "description": body.get("description"),
+                "weekday": weekday,
+                "is_rest": day.is_rest,
+                "generated_rest_day": day.generated,
+                "slots": slot_views,
+            }
+        )
+    result = _result(draft, "preview", None, days, entries)
+    result.routine = routine_body(args, draft)
+    result.schedule = {
+        "mode": "weekly" if draft.start_weekday else "sequential",
+        "cycle_length_days": len(draft.days),
+        "start_weekday": draft.start_weekday,
+        "iterations": snap.iterations_in(draft.start, draft.end, len(draft.days)),
+        "total_workouts": draft.total_workouts,
+    }
+    result.plan = plan
+    result.generated_rest_days = generated
+    result.write_counts = {
+        "routine": 1,
+        "days": len(draft.days),
+        "slots": slots_total,
+        "entries": entries_total,
+        "configs": configs_total,
+    }
+    return result
 
 
 def create_workout_plan_batch(args: CreatePlanInput, ctx: CallContext, session: Session) -> Any:
     w = c.api(ctx, session)
     draft = build_draft(args, w, ctx)
     if args.dry_run:
-        return _preview(draft).model_dump(mode="json")
+        ids = {
+            spec.exercise_id
+            for day in draft.days
+            for slot in day.slots
+            for spec, *_ in slot.entries
+        }
+        return _preview(draft, args, metrics.names(w, ids)).model_dump(mode="json")
 
     request = args.model_dump(mode="json", exclude={"idempotency_key", "dry_run"})
     fingerprint = store.fingerprint(request)
@@ -483,7 +621,19 @@ def create_workout_plan_batch(args: CreatePlanInput, ctx: CallContext, session: 
                     "removed; delete it in wger, then retry with the same idempotency_key",
                 )
             _drop_documents(ctx, leftover)
+        attempt = held.leftovers.get("attempt_started_at")
+        if leftover is None and attempt is not None:
+            clean, _gone = _clear_orphans(w, args, draft, store.parse_iso(attempt))
+            if not clean:
+                store.abandon(ctx, held)
+                raise ToolError(
+                    "provider_error",
+                    "an earlier attempt may have left an empty routine in wger and it could not "
+                    "be checked or removed; retry with the same idempotency_key",
+                )
+        started = store.now()
         try:
+            store.record_resources(ctx, held, attempt_started_at=store.iso(started))
 
             def remember(new_id: int) -> None:
                 nonlocal routine_id
@@ -537,6 +687,9 @@ def create_workout_plan_batch(args: CreatePlanInput, ctx: CallContext, session: 
             raise
         except BaseException as exc:
             clean = _discard(w, routine_id)
+            if routine_id is None and clean:
+                # the routine POST may have been applied without us seeing the answer
+                clean, _gone = _clear_orphans(w, args, draft, started)
             if clean:
                 if routine_id is not None:
                     _drop_documents(ctx, routine_id)
