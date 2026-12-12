@@ -435,7 +435,9 @@ def register(registry) -> None:
                 "filters as "
                 "apex_transactions_summarize (so the rows are exactly what it summed): date, "
                 "signed amount (purchases are negative), currency, merchant, category path, "
-                "account, and for BUSINESS the business share and deductible amount, for RENTAL "
+                "account (id, name and its bank as financialInstitution, null when the user "
+                "has not recorded one), and for BUSINESS the business share and deductible "
+                "amount, for RENTAL "
                 "the property, treatment and T776 line. Page with cursor/nextCursor. Use it to "
                 "show or verify what makes up a total, not to compute one."
             ),
