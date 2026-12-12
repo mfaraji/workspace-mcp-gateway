@@ -118,9 +118,11 @@ def create_app() -> FastAPI:
     from gateway.api.web_search import router as web_search_api_router
     from gateway.api.wger import router as wger_api_router
     from gateway.oauth.clerk_routes import router as clerk_oauth_router
+    from gateway.oauth.drive_sharing import router as drive_sharing_router
     from gateway.oauth.routes import router as oauth_router
 
     app.include_router(oauth_router)
+    app.include_router(drive_sharing_router)
     app.include_router(clerk_oauth_router)
     app.include_router(drive_api_router)
     app.include_router(telegram_api_router)

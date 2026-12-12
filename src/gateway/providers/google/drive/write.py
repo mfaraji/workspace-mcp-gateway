@@ -1,8 +1,12 @@
 """Google Drive write tools: create, copy, update, trash, share and request access.
 
-All of them use the full ``drive`` scope (see :func:`drive_write_service`). Sharing is
+All of them use the full ``drive`` scope (see :func:`drive_write_access`). Sharing is
 limited to named users/groups with reader/commenter/writer; there is no link sharing,
 no domain sharing and no ownership transfer, and nothing is ever permanently deleted.
+
+When the account is limited to chosen folders, every file a tool touches and every
+destination folder must be inside them (else ``not_found``), new files need a
+``parent_id`` there, and the chosen folders themselves cannot be moved or trashed.
 """
 
 from __future__ import annotations
@@ -23,8 +27,11 @@ from gateway.providers.google.drive.common import (
     DriveProviderError,
     classify_google_error,
     compact_metadata,
-    drive_write_service,
+    drive_write_access,
+    get_file,
+    require_id_in_scope,
 )
+from gateway.providers.google.drive.scope import DriveScope
 from gateway.providers.registry import ToolError
 from gateway.storage.staged_files import MAX_FILE_BYTES, take
 
@@ -50,6 +57,30 @@ def _media(data: bytes, mime_type: str):
     from googleapiclient.http import MediaIoBaseUpload
 
     return MediaIoBaseUpload(io.BytesIO(data), mimetype=mime_type, resumable=False)
+
+
+def _in_scope(service, scope: DriveScope, file_id: str) -> None:
+    """``not_found`` unless the file is inside the account's shared folders."""
+    if scope.limited:
+        _tool_call(lambda: get_file(service, file_id, scope))
+
+
+def _folder_in_scope(service, scope: DriveScope, folder_id: str) -> None:
+    if scope.limited:
+        _tool_call(lambda: require_id_in_scope(service, scope, folder_id))
+
+
+def _not_a_shared_root(scope: DriveScope, file_id: str, action: str) -> None:
+    if scope.is_root(file_id):
+        raise ToolError(
+            "forbidden",
+            f"this folder is one the user shares with the assistant; it cannot be {action} "
+            "by a tool. The user can do that in Google Drive.",
+        )
+
+
+def _shared_folders_hint(scope: DriveScope) -> str:
+    return "; ".join(f"{f.name} (id {f.id})" for f in scope.sharing.folders) or "none"
 
 
 def _content_bytes(
@@ -149,7 +180,15 @@ class RequestAccessInput(GoogleAccountInput):
 
 
 def create_file(args: CreateFileInput, ctx: CallContext, session: Session) -> dict[str, Any]:
-    service = drive_write_service(session, ctx)
+    service, scope = drive_write_access(session, ctx)
+    if scope.limited:
+        if not args.parent_id:
+            raise ToolError(
+                "invalid_input",
+                "this Drive account is limited to chosen folders; pass parent_id of one of "
+                f"them or a folder inside them. Shared folders: {_shared_folders_hint(scope)}",
+            )
+        _folder_in_scope(service, scope, args.parent_id)
     body: dict[str, Any] = {"name": args.name}
     if args.description:
         body["description"] = args.description
@@ -173,7 +212,10 @@ def create_file(args: CreateFileInput, ctx: CallContext, session: Session) -> di
 
 
 def copy_file(args: CopyFileInput, ctx: CallContext, session: Session) -> dict[str, Any]:
-    service = drive_write_service(session, ctx)
+    service, scope = drive_write_access(session, ctx)
+    _in_scope(service, scope, args.file_id)
+    if args.parent_id:
+        _folder_in_scope(service, scope, args.parent_id)
     body: dict[str, Any] = {}
     if args.name:
         body["name"] = args.name
@@ -190,7 +232,11 @@ def copy_file(args: CopyFileInput, ctx: CallContext, session: Session) -> dict[s
 
 
 def update_file(args: UpdateFileInput, ctx: CallContext, session: Session) -> dict[str, Any]:
-    service = drive_write_service(session, ctx)
+    service, scope = drive_write_access(session, ctx)
+    _in_scope(service, scope, args.file_id)
+    if args.parent_id:
+        _not_a_shared_root(scope, args.file_id, "moved")
+        _folder_in_scope(service, scope, args.parent_id)
     body: dict[str, Any] = {}
     if args.name:
         body["name"] = args.name
@@ -223,7 +269,9 @@ def update_file(args: UpdateFileInput, ctx: CallContext, session: Session) -> di
 
 def trash_file(args: TrashFileInput, ctx: CallContext, session: Session) -> dict[str, Any]:
     """Move to the trash (recoverable). Permanent deletion is never offered."""
-    service = drive_write_service(session, ctx)
+    service, scope = drive_write_access(session, ctx)
+    _not_a_shared_root(scope, args.file_id, "trashed")
+    _in_scope(service, scope, args.file_id)
     updated = _tool_call(
         lambda: _api(
             service.files().update(
@@ -238,7 +286,8 @@ def trash_file(args: TrashFileInput, ctx: CallContext, session: Session) -> dict
 
 
 def share_file(args: ShareFileInput, ctx: CallContext, session: Session) -> dict[str, Any]:
-    service = drive_write_service(session, ctx)
+    service, scope = drive_write_access(session, ctx)
+    _in_scope(service, scope, args.file_id)
     kwargs: dict[str, Any] = {
         "fileId": args.file_id,
         "body": {"type": args.type, "role": args.role, "emailAddress": args.email.strip()},
@@ -259,11 +308,16 @@ def share_file(args: ShareFileInput, ctx: CallContext, session: Session) -> dict
 
 def request_access(args: RequestAccessInput, ctx: CallContext, session: Session) -> dict[str, Any]:
     """The Drive API has no request-access call; point the user to Drive's own flow."""
-    service = drive_write_service(session, ctx)
+    service, scope = drive_write_access(session, ctx)
     url = f"https://drive.google.com/file/d/{args.file_id}/view"
     try:
-        _api(service.files().get(fileId=args.file_id, fields="id", supportsAllDrives=True))
+        if scope.limited:
+            get_file(service, args.file_id, scope)
+        else:
+            _api(service.files().get(fileId=args.file_id, fields="id", supportsAllDrives=True))
     except DriveProviderError as exc:
+        if scope.limited:
+            raise ToolError(exc.code, str(exc)) from exc  # never reveal unshared files
         if exc.code in {"not_found", "forbidden"}:
             return {
                 "status": "manual_action_required",

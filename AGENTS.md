@@ -45,6 +45,16 @@ with Open WebUI's native tool-server UI:
   writer to a named user or group (no link/domain sharing, no ownership transfer);
   `trash_file` is recoverable and nothing is permanently deleted. `download_file_content`
   and `create_file(file_ref=...)` move files through `staged_files` handles, never the model.
+  Each Drive account can be limited to chosen folders (`connection_metadata["drive_sharing"]`,
+  `providers/google/drive/sharing.py`; default is the whole Drive), set only from the browser
+  `/connections` page (`oauth/drive_sharing.py`, session + CSRF; going back to the whole Drive
+  needs `confirm`), never by a model-visible tool. `drive/scope.py` enforces it in every tool:
+  single files by walking `parents` to a chosen folder, listings by querying the chosen folder
+  tree (capped at 500 folders, cached 60s per connection) in parent chunks with the gateway's
+  own `s1.` page token. Anything outside, including a shortcut whose target is outside, is
+  `not_found`; writes need the file and any destination folder inside, `create_file` then
+  needs a `parent_id`, and the chosen folders themselves cannot be moved or trashed. The
+  private `/api/drive` attachment routes (the user's own Open WebUI picker) are not limited.
 - `/mcp/tasks` registers `system_get_current_time` plus `google_tasks_*` when
   Tasks provider modules exist; until then it intentionally exposes only system
   tools.

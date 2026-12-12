@@ -16,6 +16,7 @@ from gateway.connectors.registry import GOOGLE_DRIVE_TOOLS, by_slug
 from gateway.mcp.server import build_mcp, product_tool_filter
 from gateway.providers.base import CallContext, RiskLevel, RiskTier
 from gateway.providers.google.drive import common, read, write
+from gateway.providers.google.drive.scope import UNLIMITED
 from gateway.providers.registry import ToolError, ToolRegistry
 from gateway.storage import staged_files
 
@@ -83,12 +84,12 @@ class _Service:
         return lambda: self._r[name]
 
 
-def _patch_read(monkeypatch, service):
-    monkeypatch.setattr(read, "drive_service", lambda _s, _c: service)
+def _patch_read(monkeypatch, service, scope=UNLIMITED):
+    monkeypatch.setattr(read, "drive_access", lambda _s, _c: (service, scope))
 
 
-def _patch_write(monkeypatch, service):
-    monkeypatch.setattr(write, "drive_write_service", lambda _s, _c: service)
+def _patch_write(monkeypatch, service, scope=UNLIMITED):
+    monkeypatch.setattr(write, "drive_write_access", lambda _s, _c: (service, scope))
 
 
 def _http_error(status):

@@ -24,12 +24,24 @@ from gateway.providers.apex.client import (
     user_workspaces,
 )
 from gateway.providers.google.connections import list_connections
+from gateway.providers.google.drive.sharing import get_sharing as get_drive_sharing
 from gateway.providers.google.gmail.sharing import get_sharing
 from gateway.providers.telegram.service import get_connection as get_telegram_connection
 from gateway.providers.websearch.tokens import load_tokens as load_web_tokens
 
 router = APIRouter()
 _DIR = Path(__file__).parent
+
+
+def _sharing(product: str | None, conn) -> dict:
+    """What one Gmail or Drive account shares with the assistant (other products: nothing)."""
+    if product == "gmail":
+        sharing = get_sharing(conn.connection_metadata, get_settings().gmail_access_label)
+        return {"sharing": sharing.as_dict(), "sharing_kind": "gmail"}
+    if product == "drive":
+        sharing = get_drive_sharing(conn.connection_metadata)
+        return {"sharing": sharing.as_dict(), "sharing_kind": "drive"}
+    return {}
 
 
 def oauth_status(upstream: OAuthStrategy, session, user_id) -> dict:
@@ -45,15 +57,7 @@ def oauth_status(upstream: OAuthStrategy, session, user_id) -> dict:
                 else "reauth_required"
             ),
             "last_used_at": c.last_used_at.isoformat() if c.last_used_at else None,
-            **(
-                {
-                    "sharing": get_sharing(
-                        c.connection_metadata, get_settings().gmail_access_label
-                    ).as_dict()
-                }
-                if upstream.product == "gmail"
-                else {}
-            ),
+            **_sharing(upstream.product, c),
         }
         for c in list_connections(session, user_id, upstream.upstream_provider, upstream.product)
     ]

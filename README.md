@@ -138,6 +138,13 @@ messages; the agent can create, update and delete HTML/text **drafts** but can n
 send. Existing users must re-authorize Google (`product=gmail`) to grant the
 `gmail.readonly` and `gmail.compose` scopes. These are restricted scopes: keep the
 Google OAuth app in testing mode until it passes Google verification.
+
+Drive folder sharing: by default the assistant sees every file a connected Drive
+account can open. On `/connections`, **Sharing…** next to a Drive account limits it to
+chosen folders (up to 25, subfolders included, shared drives allowed). Files outside
+them are `not_found` to every Drive tool, new files need a `parent_id` inside them,
+and the chosen folders themselves cannot be moved or trashed by a tool. Going back to
+the whole Drive needs an explicit confirmation.
 - `http://127.0.0.1:8000/mcp/apex`
 - `http://127.0.0.1:8000/mcp/apex-wealth`
 - `http://127.0.0.1:8000/mcp/apex-transactions` (alias of `/mcp/apex`, kept for existing clients)

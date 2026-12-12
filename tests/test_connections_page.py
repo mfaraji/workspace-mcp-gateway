@@ -224,3 +224,16 @@ def test_gmail_accounts_report_sharing_with_safe_default(monkeypatch):
     assert accounts[1]["sharing"] == {"mode": "all", "labels": []}
     calendar = _status("calendar")
     assert all("sharing" not in a for a in calendar["accounts"])
+
+
+def test_drive_accounts_report_folder_sharing_defaulting_to_whole_drive(monkeypatch):
+    needed = by_slug("drive").upstream.required_scopes
+    limited = _conn(needed, "b@example.com")
+    limited.connection_metadata = {
+        "drive_sharing": {"mode": "folders", "folders": [{"id": "f1", "name": "Receipts"}]}
+    }
+    _google(monkeypatch, _conn(needed, "a@example.com", default=True), limited)
+    accounts = _status("drive")["accounts"]
+    assert accounts[0]["sharing"] == {"mode": "all", "folders": []}
+    assert accounts[0]["sharing_kind"] == "drive"
+    assert accounts[1]["sharing"]["folders"] == [{"id": "f1", "name": "Receipts", "drive_id": None}]

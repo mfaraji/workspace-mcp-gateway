@@ -195,9 +195,105 @@ function actions(c, card) {
   return box;
 }
 
-function sharingSummary(sharing) {
+function sharingSummary(sharing, kind) {
   if (!sharing) return '';
+  if (kind === 'drive') {
+    if (sharing.mode !== 'folders') return 'Sharing: whole Drive';
+    return sharing.folders.length
+      ? `Sharing folders: ${sharing.folders.map(f => f.name).join(', ')}`
+      : 'Sharing: nothing (no folder chosen)';
+  }
   return sharing.mode === 'all' ? 'Sharing: all mail' : `Sharing: ${sharing.labels.join(', ')}`;
+}
+
+async function openDriveSharing(a, row) {
+  const existing = row.querySelector('.sharing-panel');
+  if (existing) { existing.remove(); return; }
+  const base = `/oauth/google/connections/${encodeURIComponent(a.id)}`;
+  const response = await fetch(`${base}/drive-sharing`, { cache: 'no-store' });
+  if (!response.ok) { message('Could not load Drive sharing. Reconnect Google Drive and try again.', true); return; }
+  const data = await response.json();
+  const chosen = new Map(data.sharing.folders.map(f => [f.id, f.name]));
+  const panel = el('div', { className: 'sharing-panel' });
+  const name = `drive-mode-${a.id}`;
+  const specific = el('input', { type: 'radio', name, value: 'folders', checked: data.sharing.mode === 'folders' });
+  const all = el('input', { type: 'radio', name, value: 'all', checked: data.sharing.mode !== 'folders' });
+  const chosenList = el('ul', { className: 'folder-chosen' });
+  const browser = el('div', { className: 'folder-browser' });
+  const picker = el('div', { className: 'folder-picker' },
+    el('p', { className: 'muted', textContent: 'Shared folders (subfolders included):' }), chosenList, browser);
+
+  const renderChosen = () => {
+    chosenList.replaceChildren();
+    if (!chosen.size) chosenList.append(el('li', { className: 'muted', textContent: 'No folder chosen yet. Add one below.' }));
+    for (const [id, label] of chosen) {
+      chosenList.append(el('li', {},
+        el('span', { textContent: label }),
+        el('button', { className: 'text-button', textContent: 'Remove', onclick: () => { chosen.delete(id); renderChosen(); browse(trail); } })));
+    }
+  };
+
+  let trail = [];  // [{id, name}] from a starting point down to the folder being shown
+  const browse = async path => {
+    trail = path;
+    const parent = path.length ? path[path.length - 1].id : '';
+    browser.replaceChildren(el('p', { className: 'muted', textContent: 'Loading folders…' }));
+    let listing;
+    try {
+      listing = await call('GET', `${base}/drive-folders?parent=${encodeURIComponent(parent)}`);
+    } catch (error) {
+      browser.replaceChildren(el('p', { className: 'muted error', textContent: error.message }));
+      return;
+    }
+    const crumbs = el('div', { className: 'folder-crumbs' },
+      el('button', { className: 'text-button', textContent: 'Drive', onclick: () => browse([]) }));
+    path.forEach((step, i) => crumbs.append(' / ',
+      el('button', { className: 'text-button', textContent: step.name, onclick: () => browse(path.slice(0, i + 1)) })));
+    const items = el('ul', { className: 'folder-list' });
+    for (const f of listing.folders || []) {
+      const li = el('li', {},
+        el('button', { className: 'text-button folder-open', textContent: `📁 ${f.name}`, onclick: () => browse([...path, f]) }));
+      if (f.choosable) {
+        li.append(chosen.has(f.id)
+          ? el('span', { className: 'pill connected', textContent: 'Shared' })
+          : el('button', {
+            className: 'secondary', textContent: 'Share',
+            onclick: () => {
+              if (chosen.size >= (data.max_folders || 25)) { message(`Choose at most ${data.max_folders || 25} folders.`, true); return; }
+              chosen.set(f.id, f.name); renderChosen(); browse(trail);
+            }
+          }));
+      }
+      items.append(li);
+    }
+    if (!(listing.folders || []).length) items.append(el('li', { className: 'muted', textContent: 'No subfolders.' }));
+    browser.replaceChildren(crumbs, items);
+    if (listing.truncated) browser.append(el('p', { className: 'muted', textContent: 'Only the first 200 folders are shown.' }));
+  };
+
+  const sync = () => { picker.hidden = all.checked; };
+  specific.onchange = sync; all.onchange = sync; sync();
+  renderChosen();
+  browse([]);
+  panel.append(
+    el('label', { className: 'mode-choice' }, specific, ' Only these folders'),
+    picker,
+    el('label', { className: 'mode-choice' }, all, ' Whole Drive (the assistant can see every file this account can open)'),
+    el('div', { className: 'card-actions' },
+      el('button', {
+        className: 'primary', textContent: 'Save',
+        onclick: () => {
+          if (all.checked) {
+            if (!confirm(`Share the WHOLE Drive of ${a.email || 'this account'} with the assistant? It will be able to see every file, not just chosen folders.`)) return;
+            act('Saving sharing', () => call('PUT', `${base}/drive-sharing`, { mode: 'all', confirm: true }));
+            return;
+          }
+          if (!chosen.size) { message('Choose at least one folder.', true); return; }
+          act('Saving sharing', () => call('PUT', `${base}/drive-sharing`, { mode: 'folders', folders: [...chosen.keys()] }));
+        }
+      }),
+      el('button', { className: 'secondary', textContent: 'Cancel', onclick: () => panel.remove() })));
+  row.append(panel);
 }
 
 async function openSharing(c, a, row) {
@@ -245,11 +341,11 @@ function accountRows(c) {
     const row = el('li', { className: `account ${a.status}` });
     row.append(el('span', { className: 'account-email', textContent: a.email || 'Unknown account' }));
     if (a.sharing) {
-      row.append(el('span', { className: 'muted account-sharing', textContent: sharingSummary(a.sharing) }));
+      row.append(el('span', { className: 'muted account-sharing', textContent: sharingSummary(a.sharing, a.sharing_kind) }));
       if (a.status === 'connected') {
         row.append(el('button', {
           className: 'secondary', textContent: 'Sharing…',
-          onclick: () => openSharing(c, a, row)
+          onclick: () => a.sharing_kind === 'drive' ? openDriveSharing(a, row) : openSharing(c, a, row)
         }));
       }
     }

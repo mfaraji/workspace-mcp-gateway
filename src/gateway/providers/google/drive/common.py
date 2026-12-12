@@ -16,6 +16,15 @@ from gateway.connectors.upstream import OAuthStrategy
 from gateway.oauth.google import DRIVE_READ_SCOPES, DRIVE_WRITE_SCOPE
 from gateway.providers.base import CallContext
 from gateway.providers.google.client import build_drive_service
+from gateway.providers.google.drive.scope import (
+    PARENTS_PER_QUERY,
+    UNLIMITED,
+    DriveScope,
+    decode_token,
+    encode_token,
+    parents_clause,
+    scope_for,
+)
 
 PROVIDER = "google"
 
@@ -47,7 +56,7 @@ EXPORT_FORMATS: dict[str, tuple[str, str]] = {
 }
 
 FILE_FIELDS = (
-    "id,name,mimeType,size,modifiedTime,driveId,shared,ownedByMe,webViewLink,"
+    "id,name,mimeType,size,modifiedTime,driveId,parents,shared,ownedByMe,webViewLink,"
     "resourceKey,shortcutDetails(targetId,targetMimeType,targetResourceKey)"
 )
 
@@ -85,14 +94,14 @@ DRIVE_OAUTH = OAuthStrategy(
 )
 
 
-def drive_service(session: Session, ctx: CallContext):
-    """Resolve the caller's scoped Google connection and build Drive v3."""
-    creds = DRIVE_OAUTH.get_credentials(session, ctx, get_settings())
-    return build_drive_service(creds)
+def drive_access(session: Session, ctx: CallContext) -> tuple[Any, DriveScope]:
+    """Resolve the caller's Drive connection: ``(Drive v3 service, folder sharing scope)``."""
+    creds, conn = DRIVE_OAUTH.get_connection_credentials(session, ctx, get_settings())
+    return build_drive_service(creds), scope_for(conn)
 
 
-def drive_write_service(session: Session, ctx: CallContext):
-    """Like :func:`drive_service` for write tools: also requires the full ``drive`` scope."""
+def drive_write_access(session: Session, ctx: CallContext) -> tuple[Any, DriveScope]:
+    """Like :func:`drive_access` for write tools: also requires the full ``drive`` scope."""
     from gateway.providers.registry import ToolError
 
     creds, conn = DRIVE_OAUTH.get_connection_credentials(session, ctx, get_settings())
@@ -102,7 +111,17 @@ def drive_write_service(session: Session, ctx: CallContext):
             "Google Drive write access has not been granted; reconnect here: "
             f"{DRIVE_OAUTH.connect_url(get_settings(), ctx.external_user_id)}",
         )
-    return build_drive_service(creds)
+    return build_drive_service(creds), scope_for(conn)
+
+
+def drive_service(session: Session, ctx: CallContext):
+    """The caller's Drive v3 service (no sharing scope; prefer :func:`drive_access`)."""
+    return drive_access(session, ctx)[0]
+
+
+def drive_write_service(session: Session, ctx: CallContext):
+    """The caller's Drive v3 service for writes (prefer :func:`drive_write_access`)."""
+    return drive_write_access(session, ctx)[0]
 
 
 def build_scoped_drive_service(session: Session, conn, settings: Settings):
@@ -143,19 +162,83 @@ def search_files(
     page_token: str | None,
     page_size: int,
     parent_id: str | None = None,
+    scope: DriveScope = UNLIMITED,
 ) -> dict:
     """Search the accessible Drive corpus, resolving shortcuts.
 
     When `parent_id` is set, results are narrowed to direct children of that
     folder (e.g. a specific shared receipts folder) instead of the whole
-    corpus.
+    corpus. A limited ``scope`` narrows results to the account's shared folders.
     """
     clauses = ["trashed = false", f"mimeType != '{FOLDER_MIME_TYPE}'"]
     if query.strip():
         clauses.append(f"name contains '{escape_drive_query(query.strip())}'")
-    if parent_id:
-        clauses.append(f"'{escape_drive_query(parent_id)}' in parents")
+    return list_files(
+        service,
+        clauses=clauses,
+        order_by="modifiedTime desc",
+        page_token=page_token,
+        page_size=page_size,
+        parent_id=parent_id,
+        scope=scope,
+    )
 
+
+def list_files(
+    service,
+    *,
+    clauses: list[str],
+    order_by: str,
+    page_token: str | None,
+    page_size: int,
+    parent_id: str | None = None,
+    scope: DriveScope = UNLIMITED,
+) -> dict:
+    """Run one files.list over the whole corpus, or over the shared folders when limited.
+
+    In a limited scope the shared folder tree is queried in chunks of parents; the
+    returned ``next_page_token`` is then the gateway's own (chunk + Google token).
+    """
+    if not scope.limited:
+        if parent_id:
+            clauses = [*clauses, f"'{escape_drive_query(parent_id)}' in parents"]
+        response = _list(service, clauses, order_by, page_token, page_size)
+        return _listing(service, response, response.get("nextPageToken"), scope, False)
+
+    try:
+        chunk_index, google_token = decode_token(page_token)
+    except ValueError as exc:
+        raise DriveProviderError("invalid_input", str(exc), status_code=400) from exc
+    if parent_id:
+        if not scope.allows_id(service, parent_id):
+            raise _not_found()
+        folders: tuple[str, ...] = (parent_id,)
+        truncated = False
+    else:
+        try:
+            folders, truncated = scope.folder_tree(service)
+        except Exception as exc:
+            raise classify_google_error(exc) from exc
+    chunks = [folders[i : i + PARENTS_PER_QUERY] for i in range(0, len(folders), PARENTS_PER_QUERY)]
+    if chunk_index >= len(chunks):
+        return {"files": [], "next_page_token": None, "incomplete_search": truncated}
+    response = _list(
+        service,
+        [*clauses, parents_clause(chunks[chunk_index])],
+        order_by,
+        google_token,
+        page_size,
+    )
+    if response.get("nextPageToken"):
+        next_token = encode_token(chunk_index, response["nextPageToken"])
+    elif chunk_index + 1 < len(chunks):
+        next_token = encode_token(chunk_index + 1, None)
+    else:
+        next_token = None
+    return _listing(service, response, next_token, scope, truncated)
+
+
+def _list(service, clauses, order_by, page_token, page_size) -> dict:
     params: dict[str, Any] = {
         "q": " and ".join(clauses),
         "pageSize": page_size,
@@ -164,28 +247,42 @@ def search_files(
         "corpora": "allDrives",
         "includeItemsFromAllDrives": True,
         "supportsAllDrives": True,
-        "orderBy": "modifiedTime desc",
+        "orderBy": order_by,
     }
     if page_token:
         params["pageToken"] = page_token
-
     try:
-        response = service.files().list(**params).execute()
+        return service.files().list(**params).execute()
     except Exception as exc:
         raise classify_google_error(exc) from exc
 
-    files = [
-        resolve_shortcut(service, item, tolerate_broken=True) for item in response.get("files", [])
-    ]
+
+def _listing(service, response: dict, next_token, scope: DriveScope, truncated: bool) -> dict:
+    files = []
+    for item in response.get("files", []):
+        resolved = resolve_shortcut(service, item, tolerate_broken=True)
+        if resolved.get("isShortcut") and not resolved.get("brokenShortcut"):
+            if not scope.allows(service, resolved):
+                resolved = _broken_shortcut(item)  # never reveal a target outside the scope
+        files.append(resolved)
     return {
         "files": [compact_metadata(item) for item in files],
-        "next_page_token": response.get("nextPageToken"),
-        "incomplete_search": bool(response.get("incompleteSearch", False)),
+        "next_page_token": next_token,
+        "incomplete_search": bool(response.get("incompleteSearch", False)) or truncated,
     }
 
 
-def get_file(service, file_id: str) -> dict:
-    """Get accessible metadata and resolve a Drive shortcut target."""
+def _not_found() -> DriveProviderError:
+    return DriveProviderError(
+        "not_found", "The Drive file is missing or inaccessible.", status_code=404
+    )
+
+
+def get_file(service, file_id: str, scope: DriveScope = UNLIMITED) -> dict:
+    """Get accessible metadata and resolve a Drive shortcut target.
+
+    Outside a limited ``scope`` the file is reported as missing (``not_found``).
+    """
     try:
         item = (
             service.files()
@@ -194,7 +291,16 @@ def get_file(service, file_id: str) -> dict:
         )
     except Exception as exc:
         raise classify_google_error(exc) from exc
-    return resolve_shortcut(service, item, tolerate_broken=False)
+    resolved = resolve_shortcut(service, item, tolerate_broken=False)
+    if not scope.allows(service, resolved):
+        raise _not_found()
+    return resolved
+
+
+def require_id_in_scope(service, scope: DriveScope, file_id: str) -> None:
+    """Raise ``not_found`` unless ``file_id`` (e.g. a destination folder) is shared."""
+    if not scope.allows_id(service, file_id):
+        raise _not_found()
 
 
 def resolve_shortcut(service, item: dict, *, tolerate_broken: bool) -> dict:
@@ -289,9 +395,9 @@ def attachment_filename(name: str, mime_type: str | None) -> str:
     return name if name.lower().endswith(extension) else f"{name}{extension}"
 
 
-def prepare_download(service, file_id: str) -> PreparedDownload:
+def prepare_download(service, file_id: str, scope: DriveScope = UNLIMITED) -> PreparedDownload:
     """Download/export one accessible item into a bounded spooled temp file."""
-    item = get_file(service, file_id)
+    item = get_file(service, file_id, scope)
     metadata = compact_metadata(item)
     if not metadata["selectable"]:
         reason = metadata["unselectable_reason"]
