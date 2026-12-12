@@ -83,6 +83,31 @@ _SAFE_FIELDS: dict[str, set[str]] = {
         "compare",
         "limit",
     },
+    # Transaction edits: ids, enums and flags only; never merchant, description, tags,
+    # amounts, dates or percentages.
+    "apex_transactions_list_accounts": {"workspace_id"},
+    "apex_transactions_create": {
+        "workspace_id",
+        "account_id",
+        "category_id",
+        "property_id",
+        "payment_type",
+        "is_pending",
+        "exclude_from_budget",
+    },
+    "apex_transactions_update": {
+        "workspace_id",
+        "transaction_id",
+        "category_id",
+        "property_id",
+        "payment_type",
+        "review_status",
+        "is_pending",
+        "exclude_from_budget",
+        "apply_to_merchant",
+    },
+    # Budgets: the month is a period, not a transaction date.
+    "apex_budgets_summarize": {"workspace_id", "month"},
     "apex_transactions_search": {
         "workspace_id",
         "period",

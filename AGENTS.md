@@ -133,6 +133,22 @@ with Open WebUI's native tool-server UI:
   net of refunds, CAD; BUSINESS is the business share, RENTAL is allocated slices with
   capital and personal use kept out). The audit log records ids, presets and enums only,
   never payee/search text, tags, amounts or dates. `/mcp/apex-wealth` excludes these tools.
+- Transaction edits (`providers/apex/transaction_edit.py`): `apex_transactions_list_accounts`
+  (the workspace's own accounts: id, name, bank, subtype, currency; never numbers or balances),
+  `apex_transactions_create` and `apex_transactions_update`, over Apex's
+  `GET /api/transactions/accounts`, `POST /api/transactions` and `PATCH /api/transactions/{id}`
+  (scope `apex:transactions.write`, capability `transactionInsights`). Create and update stay two
+  tools, never an upsert: transactions have no natural key, so a wrong id must fail as
+  `not_found`, not become a duplicate. Create books into the review inbox (source AGENT, needs
+  review) and is LOW; Apex's 409 for the same account/day/amount/merchant is `duplicate`. Update
+  changes only the fields given and is MEDIUM (`apply_to_merchant` recategorises the whole
+  merchant and saves a rule). Apex copies an explicit field list into its normal create/update,
+  so receipts, leases and `allowDuplicate` never come this way. Audit: ids, enums and flags only.
+- Budgets (`apex_budgets_summarize`, `providers/apex/budgets.py`) wrap Apex's
+  `GET /api/budgets/summary?month=YYYY-MM` (scope `apex:budgets.read`, capability `budgets`):
+  totals and each budgeted category with limit, planned, actual, remaining, status and
+  `rollover` (`amount` carried in from last month, negative for overspending, null when off).
+  Apex computes every amount.
 - Business revenue (`apex_revenue_summary`, `providers/apex/read.py`) wraps Apex's
   `GET /api/invoices/revenue` (scope `apex:invoicing.read`, capability `invoicing`): every
   client of the workspace unless `client_id` is given, invoice subtotals before GST/HST,

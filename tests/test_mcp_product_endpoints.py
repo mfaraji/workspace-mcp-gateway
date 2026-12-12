@@ -123,6 +123,10 @@ def test_apex_filter_registers_expected_apex_tools():
         "apex_transactions_find_merchants",
         "apex_transactions_summarize",
         "apex_transactions_search",
+        "apex_transactions_list_accounts",
+        "apex_transactions_create",
+        "apex_transactions_update",
+        "apex_budgets_summarize",
     }
 
 

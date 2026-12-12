@@ -13,8 +13,10 @@ from __future__ import annotations
 from gateway.config import Settings
 from gateway.connectors.base import AccessMode, Bundle, Connector
 from gateway.providers.apex import auth as apex_auth
+from gateway.providers.apex import budgets as apex_budgets
 from gateway.providers.apex import expenses as apex_expenses
 from gateway.providers.apex import read as apex_read
+from gateway.providers.apex import transaction_edit as apex_transaction_edit
 from gateway.providers.apex import transactions as apex_transactions
 from gateway.providers.apex import wealth as apex_wealth
 from gateway.providers.apex import write as apex_write
@@ -142,6 +144,8 @@ def _register_apex(registry: ToolRegistry, _settings: Settings) -> None:
     apex_expenses.register(registry)
     apex_auth.register(registry)
     apex_transactions.register(registry)
+    apex_transaction_edit.register(registry)
+    apex_budgets.register(registry)
 
 
 def _register_apex_wealth(registry: ToolRegistry, _settings: Settings) -> None:

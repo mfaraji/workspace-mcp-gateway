@@ -53,6 +53,8 @@ SCOPE_INVOICING_READ = "apex:invoicing.read"
 SCOPE_INVOICING_WRITE = "apex:invoicing.write"
 SCOPE_WEALTH_READ = "apex:wealth.read"
 SCOPE_TRANSACTIONS_READ = "apex:transactions.read"
+SCOPE_TRANSACTIONS_WRITE = "apex:transactions.write"
+SCOPE_BUDGETS_READ = "apex:budgets.read"
 SCOPE_EXPENSES_READ = "apex:expenses.read"
 SCOPE_EXPENSES_WRITE = "apex:expenses.write"
 
@@ -62,6 +64,7 @@ CAP_WEALTH_WORKSPACE = "wealthWorkspace"
 # Apex workspace capabilities (the names Apex reports in /api/workspaces).
 CAP_TRANSACTIONS = "transactionInsights"  # Personal, Business and Rental
 CAP_RENTAL_BOOKS = "rentalBooks"  # Rental workspaces only
+CAP_BUDGETS = "budgets"  # Personal workspaces
 
 _WORKSPACE_CACHE_TTL = 60.0
 _WORKSPACE_CACHE_MAX = 1024
