@@ -322,19 +322,23 @@ def apex_upload(
     creds: ApexCredentials,
     path: str,
     *,
-    filename: str,
-    mime_type: str,
-    data: bytes,
+    filename: str | None = None,
+    mime_type: str | None = None,
+    data: bytes | None = None,
+    fields: dict[str, str] | None = None,
+    method: str = "POST",
 ) -> Any:
-    """POST one file to Apex as multipart field ``file``; errors map like :func:`apex_request`."""
+    """Send a multipart request to Apex: an optional file (field ``file``) plus text
+    ``fields``; errors map like :func:`apex_request`."""
     from gateway.providers.registry import ToolError
 
     url = f"{settings.apex_base_url.rstrip('/')}{path}"
     headers = {"Authorization": f"Bearer {creds.token}", **creds.headers}
+    files: dict[str, tuple] = {name: (None, value) for name, value in (fields or {}).items()}
+    if data is not None:
+        files["file"] = (filename or "receipt", data, mime_type or "application/octet-stream")
     try:
-        response = httpx.post(
-            url, headers=headers, files={"file": (filename, data, mime_type)}, timeout=60.0
-        )
+        response = httpx.request(method, url, headers=headers, files=files, timeout=60.0)
     except httpx.HTTPError as exc:
         raise ToolError("provider_error", f"apex request failed: {exc}") from exc
     _raise_for_apex_status(response)

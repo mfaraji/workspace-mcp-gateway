@@ -144,6 +144,18 @@ with Open WebUI's native tool-server UI:
   changes only the fields given and is MEDIUM (`apply_to_merchant` recategorises the whole
   merchant and saves a rule). Apex copies an explicit field list into its normal create/update,
   so receipts, leases and `allowDuplicate` never come this way. Audit: ids, enums and flags only.
+- Expense edits (`apex_update_expense`, `providers/apex/expense_edit.py`) wrap Apex's multipart
+  `PATCH /api/expenses` (scope `apex:expenses.write`, capability `transactionInsights`, so it works
+  in every workspace kind). Exactly one of `expense_id` or `transaction_id` (a search row's id, or a
+  rental row's `transactionId`/allocation id, approved or not); Apex resolves it, requires it to be
+  in the token's workspace (own account, tag, link or rental allocation; else `not_found`) and
+  applies the patch and receipt in one write (a stored file is deleted again if the write fails).
+  The patch is an allowlist (`extra="forbid"` here, unknown keys refused by Apex too); null clears
+  only description/notes/category_id; a booked transaction's date and currency are fixed and its
+  amount keeps its sign. A linked business/rental expense's category, share and GST go to that
+  workspace's link, not the transaction. Review/approval status never changes and nothing is
+  created. The receipt is never scanned; a different file replaces the old one (one receipt per
+  transaction), the same file is `already_attached`. MEDIUM. Audit: ids only.
 - Budgets (`apex_budgets_summarize`, `providers/apex/budgets.py`) wrap Apex's
   `GET /api/budgets/summary?month=YYYY-MM` (scope `apex:budgets.read`, capability `budgets`):
   totals and each budgeted category with limit, planned, actual, remaining, status and

@@ -95,6 +95,7 @@ _SAFE_FIELDS: dict[str, set[str]] = {
         "is_pending",
         "exclude_from_budget",
     },
+    "apex_update_expense": {"workspace_id", "expense_id", "transaction_id"},
     "apex_transactions_update": {
         "workspace_id",
         "transaction_id",

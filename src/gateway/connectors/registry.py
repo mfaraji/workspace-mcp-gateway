@@ -14,6 +14,7 @@ from gateway.config import Settings
 from gateway.connectors.base import AccessMode, Bundle, Connector
 from gateway.providers.apex import auth as apex_auth
 from gateway.providers.apex import budgets as apex_budgets
+from gateway.providers.apex import expense_edit as apex_expense_edit
 from gateway.providers.apex import expenses as apex_expenses
 from gateway.providers.apex import read as apex_read
 from gateway.providers.apex import transaction_edit as apex_transaction_edit
@@ -146,6 +147,7 @@ def _register_apex(registry: ToolRegistry, _settings: Settings) -> None:
     apex_transactions.register(registry)
     apex_transaction_edit.register(registry)
     apex_budgets.register(registry)
+    apex_expense_edit.register(registry)
 
 
 def _register_apex_wealth(registry: ToolRegistry, _settings: Settings) -> None:
