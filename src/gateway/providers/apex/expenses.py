@@ -394,7 +394,10 @@ def register(registry) -> None:
                 "and are filled from it (values you give win). workspace_id (from "
                 "apex_list_workspaces) is required: the scan picks the category from that "
                 "workspace's categories, and rental workspaces link the expense to their "
-                "default property. Optional business_share_percent (default 100) and "
+                "default property. Personal workspaces have no receipt review, so this tool is "
+                "refused there (forbidden); do not retry it. Only workspaces that list "
+                "receiptReview work, e.g. business and rental. Optional business_share_percent "
+                "(default 100) and "
                 "gst_percent (GST/HST included in the amount, default 13; 0 for none) are "
                 "saved on business workspaces. An expense can belong to a rental and a "
                 "business workspace: pass the others in also_workspace_ids. Duplicates are "
@@ -408,6 +411,14 @@ def register(registry) -> None:
             required_capability="receiptReview",
             preview_builder=_create_preview,
             requires_confirmation=False,
+            related_tools=(
+                (
+                    "apex_transactions_create",
+                    "A cash purchase, or any spending in a Personal workspace (no receipt "
+                    "review), is a transaction, not an expense: use apex_transactions_create "
+                    "with the account it was paid from (ask the user if none fits).",
+                ),
+            ),
         )
     )
     registry.add(
