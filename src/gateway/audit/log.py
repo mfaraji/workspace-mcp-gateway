@@ -109,7 +109,19 @@ _SAFE_FIELDS: dict[str, set[str]] = {
         "apply_to_merchant",
     },
     # Budgets: the month is a period, not a transaction date.
-    "apex_budgets_summarize": {"workspace_id", "month"},
+    "apex_budgets_summarize": {"workspace_id", "month", "budget_line_id", "months"},
+    "apex_budgets_recommend": {"workspace_id", "lookback_months"},
+    "apex_budgets_save_envelope": {
+        "workspace_id",
+        "budget_line_id",
+        "kind",
+        "group",
+        "category_ids",
+        "rollover_enabled",
+        "rollover_resets_annually",
+        "effective_month",
+    },
+    "apex_budgets_remove_envelope": {"workspace_id", "budget_line_id", "effective_month"},
     "apex_transactions_search": {
         "workspace_id",
         "period",

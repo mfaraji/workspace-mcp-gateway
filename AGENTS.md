@@ -162,11 +162,20 @@ with Open WebUI's native tool-server UI:
   `apex_list_unbooked_expenses` (READ, `GET /api/expense-inbox/unbooked`, user-level
   `apex:expenses.read`, optional `workspace_id`) lists review-inbox expenses with no transaction
   yet, the only ones search cannot see.
-- Budgets (`apex_budgets_summarize`, `providers/apex/budgets.py`) wrap Apex's
-  `GET /api/budgets/summary?month=YYYY-MM` (scope `apex:budgets.read`, capability `budgets`):
-  totals and each budgeted category with limit, planned, actual, remaining, status and
-  `rollover` (`amount` carried in from last month, negative for overspending, null when off).
-  Apex computes every amount.
+- Budgets (`providers/apex/budgets.py`, capability `budgets`, PERSONAL workspaces) are envelopes
+  (Apex budget lines) grouped FIXED / FLEXIBLE / SINKING (presentation only; never changes which
+  envelope counts a transaction). `apex_budgets_summarize` (READ, `GET /api/budgets/summary?month=`,
+  scope `apex:budgets.read`) returns totals with the monthly allocation (`totalAllocated`) kept apart
+  from rollover (`totalRollover`), group totals, each envelope (limit, planned, actual, remaining,
+  status, categories, `categoryBreakdown`, `rollover`), unbudgeted categories, the uncategorized
+  count and `planning` (null income unless salary deposits are regular); with `budget_line_id` it
+  returns that envelope month by month (`GET /api/budgets/lines/{id}/history`).
+  `apex_budgets_recommend` (READ, `GET /api/budgets/recommendations`) proposes envelopes and saves
+  nothing. `apex_budgets_save_envelope` (`PUT /api/budgets/lines`) and
+  `apex_budgets_remove_envelope` (`DELETE /api/budgets/lines/{id}`) need `apex:budgets.write`, are
+  MEDIUM and apply from `effective_month` (default this month): earlier months keep their
+  configuration. Apex confines both to the token's workspace and computes every amount. Audit: ids,
+  enums, flags and months only (never names, descriptions or amounts).
 - Business revenue (`apex_revenue_summary`, `providers/apex/read.py`) wraps Apex's
   `GET /api/invoices/revenue` (scope `apex:invoicing.read`, capability `invoicing`): every
   client of the workspace unless `client_id` is given, invoice subtotals before GST/HST,

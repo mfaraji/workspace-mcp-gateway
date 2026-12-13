@@ -55,6 +55,7 @@ SCOPE_WEALTH_READ = "apex:wealth.read"
 SCOPE_TRANSACTIONS_READ = "apex:transactions.read"
 SCOPE_TRANSACTIONS_WRITE = "apex:transactions.write"
 SCOPE_BUDGETS_READ = "apex:budgets.read"
+SCOPE_BUDGETS_WRITE = "apex:budgets.write"
 SCOPE_EXPENSES_READ = "apex:expenses.read"
 SCOPE_EXPENSES_WRITE = "apex:expenses.write"
 

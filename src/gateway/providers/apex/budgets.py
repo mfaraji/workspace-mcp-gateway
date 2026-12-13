@@ -1,21 +1,30 @@
-"""Apex budgets (read-only): one month's budget, per category, with rollover.
+"""Apex budgets: envelopes (budget lines) grouped as fixed, flexible or sinking.
 
-Wraps ``GET /api/budgets/summary`` (scope ``apex:budgets.read``, capability ``budgets``). Apex
-computes every amount (planned = limit plus what rolled over, actual, remaining, percent used);
-the model and the gateway only read them.
+Wraps Apex's budget REST API (capability ``budgets``, PERSONAL workspaces):
+
+* ``GET /api/budgets/summary`` and ``GET /api/budgets/lines/{id}/history`` (scope
+  ``apex:budgets.read``): one month's budget, or one envelope month by month.
+* ``GET /api/budgets/recommendations`` (read): proposed envelopes from spending history.
+* ``PUT /api/budgets/lines`` and ``DELETE /api/budgets/lines/{id}`` (scope
+  ``apex:budgets.write``): save or remove an envelope the user approved, from a month on;
+  earlier months keep the configuration they had.
+
+Apex computes every amount (allocation, rollover, actual, remaining, status); the model and
+the gateway only read them.
 """
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy.orm import Session
 
 from gateway.config import get_settings
 from gateway.providers.apex.client import (
     CAP_BUDGETS,
     SCOPE_BUDGETS_READ,
+    SCOPE_BUDGETS_WRITE,
     TRANSACTIONS_PROVIDER,
     WORKSPACE_ID_DESC,
     apex_call,
@@ -23,48 +32,302 @@ from gateway.providers.apex.client import (
 )
 from gateway.providers.base import CallContext, RiskLevel, ToolSpec
 
+MONTH = r"^\d{4}-(0[1-9]|1[0-2])$"
+Group = Literal["FIXED", "FLEXIBLE", "SINKING"]
+
 
 class SummarizeBudgetsInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     workspace_id: str = Field(..., description=WORKSPACE_ID_DESC)
     month: str | None = Field(
         None,
-        pattern=r"^\d{4}-(0[1-9]|1[0-2])$",
-        description="Calendar month, YYYY-MM. Defaults to the current month.",
+        pattern=MONTH,
+        description=(
+            "Calendar month, YYYY-MM. Defaults to the current month. With budget_line_id, "
+            "the last month of the history."
+        ),
+    )
+    budget_line_id: str | None = Field(
+        None,
+        max_length=100,
+        description=(
+            "An envelope's budgetLineId from the summary: returns that envelope month by "
+            "month instead (allocation, rollover carried in, available, spent, balance, group "
+            "and categories as they were each month)."
+        ),
+    )
+    months: int = Field(12, ge=1, le=60, description="With budget_line_id: months of history.")
+
+
+def _creds(ctx: CallContext, workspace_id: str, scope: str):
+    return apex_credentials(
+        get_settings(), ctx, scopes=[scope], workspace_id=workspace_id, capability=CAP_BUDGETS
     )
 
 
 def summarize_budgets(args: SummarizeBudgetsInput, ctx: CallContext, session: Session) -> Any:
-    settings = get_settings()
-    creds = apex_credentials(
-        settings,
-        ctx,
-        scopes=[SCOPE_BUDGETS_READ],
-        workspace_id=args.workspace_id,
-        capability=CAP_BUDGETS,
-    )
+    creds = _creds(ctx, args.workspace_id, SCOPE_BUDGETS_READ)
+    if args.budget_line_id:
+        params: dict[str, Any] = {"months": args.months}
+        if args.month:
+            params["month"] = args.month
+        return apex_call(
+            get_settings(),
+            creds,
+            "GET",
+            f"/api/budgets/lines/{args.budget_line_id}/history",
+            params=params,
+        )
     params = {"month": args.month} if args.month else None
-    return apex_call(settings, creds, "GET", "/api/budgets/summary", params=params)
+    return apex_call(get_settings(), creds, "GET", "/api/budgets/summary", params=params)
+
+
+class RecommendBudgetsInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    workspace_id: str = Field(..., description=WORKSPACE_ID_DESC)
+    lookback_months: int = Field(
+        12, ge=3, le=24, description="Complete months of spending to learn from."
+    )
+
+
+def recommend_budgets(args: RecommendBudgetsInput, ctx: CallContext, session: Session) -> Any:
+    creds = _creds(ctx, args.workspace_id, SCOPE_BUDGETS_READ)
+    return apex_call(
+        get_settings(),
+        creds,
+        "GET",
+        "/api/budgets/recommendations",
+        params={"lookbackMonths": args.lookback_months},
+    )
+
+
+class SaveEnvelopeInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    workspace_id: str = Field(..., description=WORKSPACE_ID_DESC)
+    budget_line_id: str | None = Field(
+        None,
+        max_length=100,
+        description="Envelope to edit (budgetLineId). Omit to create a new envelope.",
+    )
+    kind: Literal["CATEGORY", "RESIDUAL"] | None = Field(
+        None, description="RESIDUAL is Everything Else (no categories). Default CATEGORY."
+    )
+    name: str | None = Field(None, max_length=120, description="Display name.")
+    group: Group | None = Field(
+        None,
+        description=(
+            "FIXED obligations, FLEXIBLE spending or SINKING funds. Presentation only: it "
+            "never changes which envelope counts a transaction."
+        ),
+    )
+    category_ids: list[str] | None = Field(
+        None,
+        max_length=50,
+        description=(
+            "Every category the envelope covers (each with its subcategories), primary first; "
+            "ids from apex_transactions_find_categories. On an edit, omit to keep them."
+        ),
+    )
+    monthly_allocation: float | None = Field(
+        None, ge=0, description="Monthly allocation before rollover. Required to create."
+    )
+    rollover_enabled: bool | None = Field(
+        None,
+        description=(
+            "Carry the balance to next month. Omitted on create: sinking funds on, others off."
+        ),
+    )
+    rollover_resets_annually: bool | None = Field(
+        None, description="Restart the carried balance each fiscal year."
+    )
+    alert_threshold_percent: int | None = Field(None, ge=1, le=100)
+    description: str | None = Field(None, max_length=500)
+    funding_target: float | None = Field(
+        None, ge=0, description="Sinking funds: a balance to build up to."
+    )
+    effective_month: str | None = Field(
+        None,
+        pattern=MONTH,
+        description=(
+            "YYYY-MM the change applies from (default this month). Earlier months keep their "
+            "configuration."
+        ),
+    )
+
+    @model_validator(mode="after")
+    def _check(self) -> SaveEnvelopeInput:
+        if self.budget_line_id is None and self.monthly_allocation is None:
+            raise ValueError("monthly_allocation is required to create an envelope")
+        if self.kind == "RESIDUAL" and self.category_ids:
+            raise ValueError("Everything Else (RESIDUAL) has no categories")
+        if self.budget_line_id is None and self.kind != "RESIDUAL" and not self.category_ids:
+            raise ValueError("category_ids are required to create an envelope")
+        return self
+
+    def apex_body(self) -> dict[str, Any]:
+        mapping = {
+            "budget_line_id": "id",
+            "kind": "kind",
+            "name": "name",
+            "group": "group",
+            "category_ids": "categoryIds",
+            "monthly_allocation": "monthlyAllocation",
+            "rollover_enabled": "rolloverEnabled",
+            "rollover_resets_annually": "rolloverResetsAnnually",
+            "alert_threshold_percent": "alertThresholdPercent",
+            "description": "description",
+            "funding_target": "fundingTarget",
+            "effective_month": "effectiveMonth",
+        }
+        return {
+            apex: getattr(self, field)
+            for field, apex in mapping.items()
+            if getattr(self, field) is not None
+        }
+
+
+def save_envelope(args: SaveEnvelopeInput, ctx: CallContext, session: Session) -> Any:
+    creds = _creds(ctx, args.workspace_id, SCOPE_BUDGETS_WRITE)
+    return apex_call(get_settings(), creds, "PUT", "/api/budgets/lines", json=args.apex_body())
+
+
+def _save_preview(args: SaveEnvelopeInput) -> str:
+    what = f"envelope {args.budget_line_id}" if args.budget_line_id else "a new envelope"
+    parts = []
+    if args.name:
+        parts.append(f"name '{args.name}'")
+    if args.group:
+        parts.append(f"group {args.group}")
+    if args.monthly_allocation is not None:
+        parts.append(f"{args.monthly_allocation:,.2f} a month")
+    if args.category_ids:
+        parts.append(f"{len(args.category_ids)} categories")
+    if args.rollover_enabled is not None:
+        parts.append("rollover on" if args.rollover_enabled else "rollover off")
+    when = args.effective_month or "this month"
+    verb = "Change" if args.budget_line_id else "Create"
+    detail = f": {', '.join(parts)}" if parts else ""
+    return f"{verb} {what} in Apex{detail}, from {when} on (earlier months unchanged)?"
+
+
+class RemoveEnvelopeInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    workspace_id: str = Field(..., description=WORKSPACE_ID_DESC)
+    budget_line_id: str = Field(..., max_length=100, description="Envelope to remove.")
+    effective_month: str | None = Field(
+        None,
+        pattern=MONTH,
+        description=(
+            "YYYY-MM from which it no longer applies (default this month; not in the future). "
+            "Earlier months keep it."
+        ),
+    )
+
+
+def remove_envelope(args: RemoveEnvelopeInput, ctx: CallContext, session: Session) -> Any:
+    creds = _creds(ctx, args.workspace_id, SCOPE_BUDGETS_WRITE)
+    params = {"effectiveMonth": args.effective_month} if args.effective_month else None
+    return apex_call(
+        get_settings(),
+        creds,
+        "DELETE",
+        f"/api/budgets/lines/{args.budget_line_id}",
+        params=params,
+    )
+
+
+def _remove_preview(args: RemoveEnvelopeInput) -> str:
+    when = args.effective_month or "this month"
+    return (
+        f"Remove envelope {args.budget_line_id} from the Apex budget from {when} on? Its "
+        "categories go to Everything Else; earlier months keep it."
+    )
 
 
 def register(registry) -> None:
-    """Register the Apex budget summary tool."""
+    """Register the Apex budget tools."""
+    common = {
+        # Same upstream as the spending tools, so they share their workspace checks.
+        "provider": TRANSACTIONS_PROVIDER,
+        "required_capability": CAP_BUDGETS,
+    }
     registry.add(
         ToolSpec(
             name="apex_budgets_summarize",
-            # Same upstream as the spending tools, so it shares their workspace checks.
-            provider=TRANSACTIONS_PROVIDER,
             risk=RiskLevel.READ,
             description=(
-                "Get one month's budget (default: this month): totals (planned, actual, "
-                "remaining, percent used) and each budgeted category with its limit, planned "
-                "amount, spent so far, remaining, status and transaction count. rollover "
-                "shows whether it is on and the amount carried in from last month (positive: "
-                "unspent money added; negative: last month's overspending taken off; null "
-                "when rollover is off). planned = limit + rollover. Apex computes every "
-                "amount; report them as returned. Budgets exist in PERSONAL workspaces."
+                "Get one month's budget (default: this month), organised as envelopes in "
+                "groups: FIXED obligations, FLEXIBLE spending, SINKING funds (null = not "
+                "grouped yet). Totals keep the monthly allocation (totalAllocated) apart from "
+                "balances carried in (totalRollover); totalPlanned = both. groups gives each "
+                "group's allocation, rollover, spent, remaining and variance; "
+                "unbudgetedCategories lists spending no envelope counts (recurring/significant "
+                "flags) and uncategorizedCount what has no category; planning compares the "
+                "allocations with reliable income when there is any (null otherwise). Each "
+                "envelope (lines) has its limit (monthly allocation), planned, spent, "
+                "remaining, status, categories, categoryBreakdown and rollover (amount "
+                "carried in; null when off). Sinking fund balances are budget, not cash in "
+                "an account. With budget_line_id, returns that envelope month by month "
+                "instead. Apex computes every amount; report them as returned. Budgets exist "
+                "in PERSONAL workspaces."
             ),
             input_model=SummarizeBudgetsInput,
             handler=summarize_budgets,
-            required_capability=CAP_BUDGETS,
+            **common,
+        )
+    )
+    registry.add(
+        ToolSpec(
+            name="apex_budgets_recommend",
+            risk=RiskLevel.READ,
+            description=(
+                "Propose budget envelopes from the last months of spending: a manageable set "
+                "(about 8-15) grouped as FIXED, FLEXIBLE or SINKING, each with categories, a "
+                "monthly allocation, an action (CREATE, UPDATE, MERGE or KEEP against the "
+                "current envelopes), the spending stats behind it and a rationale; plus what "
+                "to leave in Everything Else. Nothing is saved: present the proposals and "
+                "save only the ones the user approves, one apex_budgets_save_envelope call each "
+                "(for MERGE, edit the first budgetLineId and remove the others)."
+            ),
+            input_model=RecommendBudgetsInput,
+            handler=recommend_budgets,
+            **common,
+        )
+    )
+    registry.add(
+        ToolSpec(
+            name="apex_budgets_save_envelope",
+            risk=RiskLevel.MUTATING,
+            description=(
+                "Create an envelope (no budget_line_id) or change one: name, group, categories, "
+                "monthly allocation, rollover, alert threshold, description or sinking-fund "
+                "target. On a change, omitted fields keep their values. Applies from "
+                "effective_month (default this month); earlier months keep their numbers. A "
+                "category can be on only one envelope at a time (Apex refuses a clash and "
+                "names the envelope). Only for changes the user explicitly approved."
+            ),
+            input_model=SaveEnvelopeInput,
+            handler=save_envelope,
+            preview_builder=_save_preview,
+            **common,
+        )
+    )
+    registry.add(
+        ToolSpec(
+            name="apex_budgets_remove_envelope",
+            risk=RiskLevel.MUTATING,
+            description=(
+                "Remove an envelope from effective_month on (default this month); its "
+                "spending goes to Everything Else and earlier months keep it. Only when the "
+                "user explicitly asked."
+            ),
+            input_model=RemoveEnvelopeInput,
+            handler=remove_envelope,
+            preview_builder=_remove_preview,
+            **common,
         )
     )
