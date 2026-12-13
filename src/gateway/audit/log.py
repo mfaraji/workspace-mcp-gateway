@@ -110,7 +110,7 @@ _SAFE_FIELDS: dict[str, set[str]] = {
     },
     # Budgets: the month is a period, not a transaction date.
     "apex_budgets_summarize": {"workspace_id", "month", "budget_line_id", "months"},
-    "apex_budgets_recommend": {"workspace_id", "lookback_months"},
+    "apex_budgets_recommend": {"workspace_id", "lookback_months", "selected"},
     "apex_budgets_save_envelope": {
         "workspace_id",
         "budget_line_id",
@@ -120,6 +120,8 @@ _SAFE_FIELDS: dict[str, set[str]] = {
         "rollover_enabled",
         "rollover_resets_annually",
         "effective_month",
+        "merge_budget_line_ids",
+        "discard_merged_balances",
     },
     "apex_budgets_remove_envelope": {"workspace_id", "budget_line_id", "effective_month"},
     "apex_transactions_search": {

@@ -170,8 +170,11 @@ with Open WebUI's native tool-server UI:
   status, categories, `categoryBreakdown`, `rollover`), unbudgeted categories, the uncategorized
   count and `planning` (null income unless salary deposits are regular); with `budget_line_id` it
   returns that envelope month by month (`GET /api/budgets/lines/{id}/history`).
-  `apex_budgets_recommend` (READ, `GET /api/budgets/recommendations`) proposes envelopes and saves
-  nothing. `apex_budgets_save_envelope` (`PUT /api/budgets/lines`) and
+  `apex_budgets_recommend` (READ, `GET /api/budgets/recommendations`) proposes envelopes (with current
+  and proposed rollover policy and merge balance previews) and saves nothing; `selected` sizes
+  Everything Else for the proposals the user picked. A merge is one `apex_budgets_save_envelope` call
+  with `merge_budget_line_ids` (atomic in Apex; the merged balances move into the kept envelope,
+  refused when it does not roll over unless `discard_merged_balances`), never save + remove. `apex_budgets_save_envelope` (`PUT /api/budgets/lines`) and
   `apex_budgets_remove_envelope` (`DELETE /api/budgets/lines/{id}`) need `apex:budgets.write`, are
   MEDIUM and apply from `effective_month` (default this month): earlier months keep their
   configuration. Apex confines both to the token's workspace and computes every amount. Audit: ids,

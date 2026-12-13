@@ -90,6 +90,14 @@ class RecommendBudgetsInput(BaseModel):
     lookback_months: int = Field(
         12, ge=3, le=24, description="Complete months of spending to learn from."
     )
+    selected: list[int] | None = Field(
+        None,
+        max_length=50,
+        description=(
+            "Indexes (0-based, in the order returned) of the proposals the user picked. "
+            "Everything Else is then sized for that set; omit when every proposal is applied."
+        ),
+    )
 
 
 def recommend_budgets(args: RecommendBudgetsInput, ctx: CallContext, session: Session) -> Any:
@@ -99,7 +107,14 @@ def recommend_budgets(args: RecommendBudgetsInput, ctx: CallContext, session: Se
         creds,
         "GET",
         "/api/budgets/recommendations",
-        params={"lookbackMonths": args.lookback_months},
+        params={
+            "lookbackMonths": args.lookback_months,
+            **(
+                {"selected": ",".join(str(i) for i in args.selected)}
+                if args.selected is not None
+                else {}
+            ),
+        },
     )
 
 
@@ -157,8 +172,27 @@ class SaveEnvelopeInput(BaseModel):
         ),
     )
 
+    merge_budget_line_ids: list[str] | None = Field(
+        None,
+        max_length=20,
+        description=(
+            "Envelopes to merge into budget_line_id from effective_month: they end there and "
+            "the balances they carry (saved or overspent) move into it, all at once. Apex "
+            "refuses when the result does not roll over unless discard_merged_balances."
+        ),
+    )
+    discard_merged_balances: bool | None = Field(
+        None,
+        description=(
+            "Merge even though the result does not roll over, dropping the merged balances. "
+            "Only when the user explicitly agreed to lose them."
+        ),
+    )
+
     @model_validator(mode="after")
     def _check(self) -> SaveEnvelopeInput:
+        if self.merge_budget_line_ids and self.budget_line_id is None:
+            raise ValueError("merge_budget_line_ids needs the budget_line_id that stays")
         if self.budget_line_id is None and self.monthly_allocation is None:
             raise ValueError("monthly_allocation is required to create an envelope")
         if self.kind == "RESIDUAL" and self.category_ids:
@@ -181,6 +215,8 @@ class SaveEnvelopeInput(BaseModel):
             "description": "description",
             "funding_target": "fundingTarget",
             "effective_month": "effectiveMonth",
+            "merge_budget_line_ids": "mergeBudgetLineIds",
+            "discard_merged_balances": "discardMergedBalances",
         }
         return {
             apex: getattr(self, field)
@@ -207,6 +243,16 @@ def _save_preview(args: SaveEnvelopeInput) -> str:
         parts.append(f"{len(args.category_ids)} categories")
     if args.rollover_enabled is not None:
         parts.append("rollover on" if args.rollover_enabled else "rollover off")
+    if args.merge_budget_line_ids:
+        n = len(args.merge_budget_line_ids)
+        parts.append(
+            f"merging {n} envelope{'s' if n != 1 else ''} into it"
+            + (
+                " and dropping the balances they carry"
+                if args.discard_merged_balances
+                else " with the balances they carry"
+            )
+        )
     when = args.effective_month or "this month"
     verb = "Change" if args.budget_line_id else "Create"
     detail = f": {', '.join(parts)}" if parts else ""
@@ -288,10 +334,17 @@ def register(registry) -> None:
                 "Propose budget envelopes from the last months of spending: a manageable set "
                 "(about 8-15) grouped as FIXED, FLEXIBLE or SINKING, each with categories, a "
                 "monthly allocation, an action (CREATE, UPDATE, MERGE or KEEP against the "
-                "current envelopes), the spending stats behind it and a rationale; plus what "
-                "to leave in Everything Else. Nothing is saved: present the proposals and "
-                "save only the ones the user approves, one apex_budgets_save_envelope call each "
-                "(for MERGE, edit the first budgetLineId and remove the others)."
+                "current envelopes), the spending stats behind it and a rationale; its current "
+                "and proposed rollover policy (sinking funds continuous, fixed and flexible "
+                "off; a change applies only if the user accepts it); for MERGE the balance the "
+                "merged envelopes carry and whether the proposal would drop it "
+                "(balanceConflict); plus what to leave in Everything Else. Nothing is saved: "
+                "present the proposals and save only the ones the user approves, one "
+                "apex_budgets_save_envelope call each (for MERGE: budget_line_id = the first "
+                "budgetLineId, merge_budget_line_ids = the others; never remove them one by one, "
+                "which would lose their balances). Everything Else's amount assumes every "
+                "proposal is applied: call again with selected = the approved indexes to size it "
+                "for that set."
             ),
             input_model=RecommendBudgetsInput,
             handler=recommend_budgets,

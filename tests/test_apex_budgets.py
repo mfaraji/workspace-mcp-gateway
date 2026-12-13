@@ -196,3 +196,50 @@ def test_audit_records_ids_enums_and_flags_never_names_amounts_or_text():
     assert "Kids" not in record and "Soccer" not in record
     assert "400" not in record and "2000" not in record
     assert "group='FLEXIBLE'" in record and "budget_line_id='l1'" in record
+
+
+def test_recommend_sizes_everything_else_for_the_picked_proposals(captured):
+    budgets.recommend_budgets(
+        budgets.RecommendBudgetsInput(workspace_id="w1", selected=[0, 3]), _ctx(), None
+    )
+    assert captured[0]["params"] == {"lookbackMonths": 12, "selected": "0,3"}
+
+
+def test_merge_goes_to_apex_as_one_save_with_balances(captured):
+    budgets.save_envelope(
+        budgets.SaveEnvelopeInput(
+            workspace_id="w1",
+            budget_line_id="food",
+            category_ids=["food"],
+            merge_budget_line_ids=["snacks"],
+            rollover_enabled=True,
+        ),
+        _ctx(),
+        None,
+    )
+    assert captured[0]["json"] == {
+        "id": "food",
+        "categoryIds": ["food"],
+        "rolloverEnabled": True,
+        "mergeBudgetLineIds": ["snacks"],
+    }
+    with pytest.raises(ValidationError):
+        budgets.SaveEnvelopeInput(workspace_id="w1", merge_budget_line_ids=["snacks"])
+
+
+def test_merge_preview_says_balances_move_or_are_dropped():
+    keep = budgets._save_preview(
+        budgets.SaveEnvelopeInput(
+            workspace_id="w1", budget_line_id="food", merge_budget_line_ids=["a", "b"]
+        )
+    )
+    assert "merging 2 envelopes into it with the balances they carry" in keep
+    drop = budgets._save_preview(
+        budgets.SaveEnvelopeInput(
+            workspace_id="w1",
+            budget_line_id="food",
+            merge_budget_line_ids=["a"],
+            discard_merged_balances=True,
+        )
+    )
+    assert "dropping the balances they carry" in drop
