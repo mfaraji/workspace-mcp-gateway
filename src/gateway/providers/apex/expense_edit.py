@@ -21,10 +21,13 @@ from gateway.config import get_settings
 from gateway.providers.apex.client import (
     CAP_TRANSACTIONS,
     PROVIDER,
+    SCOPE_EXPENSES_READ,
     SCOPE_EXPENSES_WRITE,
     WORKSPACE_ID_DESC,
+    apex_call,
     apex_credentials,
     apex_upload,
+    apex_user_credentials,
 )
 from gateway.providers.apex.expenses import InlineMime, decode_inline_receipt
 from gateway.providers.base import CallContext, RiskLevel, ToolSpec
@@ -150,6 +153,14 @@ class UpdateExpenseInput(BaseModel):
     )
     patch: ExpensePatch | None = Field(None, description="Fields to change.")
     receipt: ReceiptFile | None = Field(None, description="Receipt file to attach.")
+    only_if_missing: bool = Field(
+        False,
+        description=(
+            "With receipt: never overwrite. If a different receipt is already attached, "
+            "nothing is stored and receipt.status is kept_existing (with a patch too, the "
+            "whole call is refused and nothing changes)."
+        ),
+    )
 
     @model_validator(mode="after")
     def _target_and_change(self):
@@ -157,6 +168,8 @@ class UpdateExpenseInput(BaseModel):
             raise ValueError("give exactly one of expense_id or transaction_id")
         if not (self.patch and self.patch.model_fields_set) and self.receipt is None:
             raise ValueError("send a non-empty patch, a receipt, or both")
+        if self.only_if_missing and self.receipt is None:
+            raise ValueError("only_if_missing needs a receipt")
         return self
 
 
@@ -184,6 +197,8 @@ def update_expense(args: UpdateExpenseInput, ctx: CallContext, session: Session)
     patch = args.patch.apex_body() if args.patch else {}
     if patch:
         fields["patch"] = json.dumps(patch)
+    if args.only_if_missing:
+        fields["onlyIfMissing"] = "true"
     if staged is None:
         return apex_upload(settings, creds, "/api/expenses", fields=fields, method="PATCH")
     if staged.mime_type not in InlineMime.__args__:  # type: ignore[attr-defined]
@@ -200,6 +215,26 @@ def update_expense(args: UpdateExpenseInput, ctx: CallContext, session: Session)
     )
 
 
+class ListUnbookedExpensesInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    workspace_id: str | None = Field(
+        None,
+        description=(
+            "Only expenses filed for this workspace (from apex_list_workspaces). Omit for all."
+        ),
+    )
+
+
+def list_unbooked_expenses(
+    args: ListUnbookedExpensesInput, ctx: CallContext, session: Session
+) -> Any:
+    settings = get_settings()
+    creds = apex_user_credentials(settings, ctx, scopes=[SCOPE_EXPENSES_READ])
+    params = {"workspaceId": args.workspace_id} if args.workspace_id else None
+    return apex_call(settings, creds, "GET", "/api/expense-inbox/unbooked", params=params)
+
+
 def _preview(args: UpdateExpenseInput) -> str:
     target = (
         f"expense {args.expense_id}" if args.expense_id else f"transaction {args.transaction_id}"
@@ -208,7 +243,11 @@ def _preview(args: UpdateExpenseInput) -> str:
     if args.patch and args.patch.model_fields_set:
         parts.append("change " + ", ".join(sorted(args.patch.model_fields_set)))
     if args.receipt is not None:
-        parts.append("attach the receipt (replacing any other receipt on it)")
+        parts.append(
+            "attach the receipt only if it has none"
+            if args.only_if_missing
+            else "attach the receipt (replacing any other receipt on it)"
+        )
     return f"In Apex, {' and '.join(parts)} on {target} (workspace {args.workspace_id})."
 
 
@@ -227,7 +266,9 @@ def register(registry) -> None:
                 "business_share_percent, gst_percent (date and currency only before the "
                 "expense is booked). receipt attaches a file without reading it, so amounts, "
                 "category and tax stay as booked; a different file replaces the current "
-                "receipt, the same file again is already_attached. Patch and receipt apply "
+                "receipt unless only_if_missing is set (then kept_existing: nothing is "
+                "overwritten), the same file again is already_attached. Set only_if_missing "
+                "when attaching in a batch. Patch and receipt apply "
                 "together or not at all, review status never changes and nothing new is "
                 "created. Returns expenseId, transactionId, changed (from/to) and receipt "
                 "status. A booked transaction's amount stays in its account's currency: to "
@@ -237,5 +278,24 @@ def register(registry) -> None:
             handler=update_expense,
             required_capability=CAP_TRANSACTIONS,
             preview_builder=_preview,
+        )
+    )
+    registry.add(
+        ToolSpec(
+            name="apex_list_unbooked_expenses",
+            provider=PROVIDER,
+            risk=RiskLevel.READ,
+            description=(
+                "List expenses waiting in the user's Apex review inbox that are not booked "
+                "yet, so apex_transactions_search cannot find them (usually a draft still "
+                "missing its amount or date). Each has id, merchant, amount, currency, date, "
+                "categoryId, receiptStatus (attached or missing) and missing (what it still "
+                "needs). Booked expenses, approved or not, are found with "
+                "apex_transactions_search instead. Use the id as expense_id with "
+                "apex_update_expense."
+            ),
+            input_model=ListUnbookedExpensesInput,
+            handler=list_unbooked_expenses,
+            required_capability="receiptReview",
         )
     )

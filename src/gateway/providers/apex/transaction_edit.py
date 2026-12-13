@@ -80,9 +80,7 @@ class _TransactionFields(BaseModel):
 
 
 class CreateTransactionInput(_WorkspaceInput, _TransactionFields):
-    account_id: str = Field(
-        ..., description="Account id from apex_transactions_list_accounts."
-    )
+    account_id: str = Field(..., description="Account id from apex_transactions_list_accounts.")
     date: str = Field(..., pattern=r"^\d{4}-\d{2}-\d{2}$", description="YYYY-MM-DD.")
     amount: float = Field(..., description=_AMOUNT_HELP)
     merchant: str = Field(
@@ -91,9 +89,7 @@ class CreateTransactionInput(_WorkspaceInput, _TransactionFields):
 
 
 class UpdateTransactionInput(_WorkspaceInput, _TransactionFields):
-    transaction_id: str = Field(
-        ..., description="Transaction id from apex_transactions_search."
-    )
+    transaction_id: str = Field(..., description="Transaction id from apex_transactions_search.")
     merchant: str | None = Field(None, min_length=1, max_length=200, description="New payee.")
     amount: float | None = Field(
         None,

@@ -142,3 +142,46 @@ def test_registered_as_medium_with_a_preview_and_audit_of_ids_only():
     )
     assert "t1" in summary and "w1" in summary
     assert "Secret" not in summary and "QQ==" not in summary and "12.5" not in summary
+
+
+def test_only_if_missing_is_sent_and_needs_a_receipt(sent):
+    receipt = {"contentMimeType": "application/pdf", "base64Content": "QQ=="}
+    expense_edit.update_expense(
+        _args(transaction_id="t1", receipt=receipt, only_if_missing=True), _ctx(), None
+    )
+    assert sent.calls[0]["fields"] == {"transactionId": "t1", "onlyIfMissing": "true"}
+    with pytest.raises(ValidationError):
+        _args(transaction_id="t1", patch={"merchant": "a"}, only_if_missing=True)
+    preview = expense_edit._preview(
+        _args(transaction_id="t1", receipt=receipt, only_if_missing=True)
+    )
+    assert "only if it has none" in preview
+
+
+def test_list_unbooked_expenses_reads_the_inbox_with_user_credentials(monkeypatch):
+    calls = []
+    monkeypatch.setattr(expense_edit, "get_settings", lambda: None)
+    monkeypatch.setattr(
+        expense_edit,
+        "apex_user_credentials",
+        lambda settings, ctx, **kw: calls.append(kw) or apex_client.ApexCredentials("t", {}),
+    )
+    monkeypatch.setattr(
+        expense_edit,
+        "apex_call",
+        lambda settings, creds, method, path, **kw: calls.append((method, path, kw)) or {},
+    )
+    expense_edit.list_unbooked_expenses(
+        expense_edit.ListUnbookedExpensesInput(workspace_id="w1"), _ctx(), None
+    )
+    assert calls == [
+        {"scopes": ["apex:expenses.read"]},
+        ("GET", "/api/expense-inbox/unbooked", {"params": {"workspaceId": "w1"}}),
+    ]
+    registry = ToolRegistry()
+    expense_edit.register(registry)
+    spec = next(s for s in registry._specs if s.name == "apex_list_unbooked_expenses")
+    assert spec.risk is RiskLevel.READ
+    assert summarize_input("apex_list_unbooked_expenses", {"workspace_id": "w1"}) == (
+        "workspace_id='w1'"
+    )

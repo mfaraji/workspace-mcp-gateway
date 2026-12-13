@@ -200,6 +200,15 @@ def test_search_sends_paging_and_sort(captured):
     }
 
 
+def test_search_sends_the_receipt_status_filter_only_when_asked(captured):
+    transactions.search(
+        transactions.SearchInput(workspace_id="w1", receipt_status="missing"), _ctx(), None
+    )
+    assert captured[0]["params"]["receipt"] == "missing"
+    transactions.search(transactions.SearchInput(workspace_id="w1"), _ctx(), None)
+    assert "receipt" not in captured[1]["params"]
+
+
 def test_find_merchants_combines_query_filters_and_limit(captured):
     args = transactions.FindMerchantsInput(
         workspace_id="w1", query=" toronto water ", period="ytd", limit=5

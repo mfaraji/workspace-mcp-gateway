@@ -155,7 +155,13 @@ with Open WebUI's native tool-server UI:
   amount keeps its sign. A linked business/rental expense's category, share and GST go to that
   workspace's link, not the transaction. Review/approval status never changes and nothing is
   created. The receipt is never scanned; a different file replaces the old one (one receipt per
-  transaction), the same file is `already_attached`. MEDIUM. Audit: ids only.
+  transaction), the same file is `already_attached`; `only_if_missing` never overwrites (a different
+  receipt already there = `kept_existing`, nothing stored; with a patch too the call is refused).
+  MEDIUM. Audit: ids and the flag only. `apex_transactions_search` rows carry `receiptStatus`
+  (attached/missing) and `receipt_status` filters on it, for batch checks.
+  `apex_list_unbooked_expenses` (READ, `GET /api/expense-inbox/unbooked`, user-level
+  `apex:expenses.read`, optional `workspace_id`) lists review-inbox expenses with no transaction
+  yet, the only ones search cannot see.
 - Budgets (`apex_budgets_summarize`, `providers/apex/budgets.py`) wrap Apex's
   `GET /api/budgets/summary?month=YYYY-MM` (scope `apex:budgets.read`, capability `budgets`):
   totals and each budgeted category with limit, planned, actual, remaining, status and

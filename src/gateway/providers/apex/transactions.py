@@ -249,6 +249,13 @@ class SearchInput(TransactionFilterInput):
         max_length=200,
         description="nextCursor from the previous page, used with the same filters and sort.",
     )
+    receipt_status: Literal["attached", "missing"] | None = Field(
+        None,
+        description=(
+            "Only rows whose transaction has a receipt file (attached) or none (missing). "
+            "Every row reports receiptStatus either way."
+        ),
+    )
 
 
 def _filter_params(args: TransactionFilterInput) -> dict[str, Any]:
@@ -356,6 +363,8 @@ def search(args: SearchInput, ctx: CallContext, session: Session) -> Any:
     params.update(_compact({"cursor": args.cursor}))
     params["sort"] = args.sort
     params["limit"] = args.limit
+    if args.receipt_status:
+        params["receipt"] = args.receipt_status
     return _get(ctx, args.workspace_id, "/api/transactions/search", params)
 
 
@@ -438,7 +447,9 @@ def register(registry) -> None:
                 "account (id, name and its bank as financialInstitution, null when the user "
                 "has not recorded one), and for BUSINESS the business share and deductible "
                 "amount, for RENTAL "
-                "the property, treatment and T776 line. Page with cursor/nextCursor. Use it to "
+                "the property, treatment and T776 line, and receiptStatus (attached or "
+                "missing). receipt_status=missing lists only rows without a receipt, for "
+                "batch checks. Page with cursor/nextCursor. Use it to "
                 "show or verify what makes up a total, not to compute one."
             ),
             SearchInput,

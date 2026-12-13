@@ -127,6 +127,7 @@ def test_apex_filter_registers_expected_apex_tools():
         "apex_transactions_create",
         "apex_transactions_update",
         "apex_update_expense",
+        "apex_list_unbooked_expenses",
         "apex_budgets_summarize",
     }
 

@@ -95,7 +95,8 @@ _SAFE_FIELDS: dict[str, set[str]] = {
         "is_pending",
         "exclude_from_budget",
     },
-    "apex_update_expense": {"workspace_id", "expense_id", "transaction_id"},
+    "apex_update_expense": {"workspace_id", "expense_id", "transaction_id", "only_if_missing"},
+    "apex_list_unbooked_expenses": {"workspace_id"},
     "apex_transactions_update": {
         "workspace_id",
         "transaction_id",
@@ -120,6 +121,7 @@ _SAFE_FIELDS: dict[str, set[str]] = {
         "treatments",
         "sort",
         "limit",
+        "receipt_status",
     },
     "google_calendar_list_calendars": {"account"},
     "google_calendar_list_accounts": set(),
