@@ -290,7 +290,7 @@ class GrantBody(BaseModel):
     tools: list[str] = Field(max_length=1000)
 
 
-@router.put("/api/access/{client_id}")
+@router.put("/api/access/{client_id:path}")
 def save(client_id: str, body: GrantBody, request: Request):
     auth = owner(request)
     csrf(request)
@@ -354,7 +354,7 @@ def set_tool_risk(body: TierBody, request: Request):
     return {"saved": True, "tool": body.tool, "tier": body.tier}
 
 
-@router.delete("/api/access/{client_id}")
+@router.delete("/api/access/{client_id:path}")
 def revoke(client_id: str, request: Request):
     auth = owner(request)
     csrf(request)

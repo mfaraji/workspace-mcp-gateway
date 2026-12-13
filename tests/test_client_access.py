@@ -377,3 +377,19 @@ def test_resource_scope_cannot_be_forged(store, resource):
     with pytest.raises(HTTPException):
         routes.save("client-a", routes.GrantBody(tools=[]), req)
 
+
+
+@pytest.mark.parametrize("method", ["PUT", "DELETE"])
+def test_grant_routes_match_url_client_ids(method):
+    """Claude's client id is a URL; a proxy may decode its %2F, so the route takes a path."""
+    from starlette.routing import Match
+
+    client_id = "https://claude.ai/oauth/mcp-oauth-client-metadata"
+    scope = {"type": "http", "method": method, "path": f"/api/access/{client_id}"}
+    matches = [
+        child
+        for r in routes.router.routes
+        for match, child in [r.matches(scope)]
+        if match is Match.FULL
+    ]
+    assert [m["path_params"]["client_id"] for m in matches] == [client_id]
