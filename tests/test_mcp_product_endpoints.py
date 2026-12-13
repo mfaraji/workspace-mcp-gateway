@@ -129,6 +129,7 @@ def test_apex_filter_registers_expected_apex_tools():
         "apex_update_expense",
         "apex_list_unbooked_expenses",
         "apex_budgets_summarize",
+        "apex_budgets_annual",
         "apex_budgets_recommend",
         "apex_budgets_save_envelope",
         "apex_budgets_remove_envelope",

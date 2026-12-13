@@ -155,6 +155,7 @@ def test_reads_run_directly_and_writes_ask_first():
     specs = _specs()
     assert specs["apex_budgets_summarize"].risk is RiskLevel.READ
     assert specs["apex_budgets_recommend"].risk is RiskLevel.READ
+    assert specs["apex_budgets_annual"].risk is RiskLevel.READ
     assert specs["apex_budgets_save_envelope"].default_tier is RiskTier.MEDIUM
     assert specs["apex_budgets_remove_envelope"].default_tier is RiskTier.MEDIUM
     assert all(s.required_capability == "budgets" for s in specs.values())
@@ -243,3 +244,26 @@ def test_merge_preview_says_balances_move_or_are_dropped():
         )
     )
     assert "dropping the balances they carry" in drop
+
+
+def test_annual_reads_the_year_with_the_read_scope(captured):
+    budgets.annual_budget(budgets.AnnualBudgetInput(workspace_id="w1", year=2026), _ctx(), None)
+    assert captured[0] == dict(
+        method="GET", path="/api/budgets/annual", params={"year": 2026}, json=None
+    )
+    assert captured.credentials[0]["scopes"] == ["apex:budgets.read"]
+    assert captured.credentials[0]["capability"] == "budgets"
+
+
+def test_annual_defaults_to_this_year_and_refuses_odd_years(captured):
+    budgets.annual_budget(budgets.AnnualBudgetInput(workspace_id="w1"), _ctx(), None)
+    assert captured[0]["params"] is None
+    with pytest.raises(ValidationError):
+        budgets.AnnualBudgetInput(workspace_id="w1", year=1999)
+    with pytest.raises(ValidationError):
+        budgets.AnnualBudgetInput(workspace_id="w1", year=2026, month="2026-01")
+
+
+def test_annual_audit_records_workspace_and_year_only():
+    record = summarize_input("apex_budgets_annual", {"workspace_id": "w1", "year": 2026})
+    assert "workspace_id='w1'" in record and "year=2026" in record

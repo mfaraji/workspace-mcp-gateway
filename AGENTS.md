@@ -170,6 +170,14 @@ with Open WebUI's native tool-server UI:
   status, categories, `categoryBreakdown`, `rollover`), unbudgeted categories, the uncategorized
   count and `planning` (null income unless salary deposits are regular); with `budget_line_id` it
   returns that envelope month by month (`GET /api/budgets/lines/{id}/history`).
+  `apex_budgets_annual` (READ, `GET /api/budgets/annual?year=`, scope `apex:budgets.read`) is the
+  calendar-year report: `annualAllocation` is the sum of each month's own allocation (effective-dated,
+  never the current amount x 12, never rollover), `allocationToDate` / `actualToDate` / `variance`
+  cover the months reported (the month in progress counts in full; compare actual with
+  `allocationToDate`, never with the full year), month by month with `cumulativeVariance`, groups
+  (`FAMILY_SUPPORT` is shown apart from `FIXED`, presentation only), envelopes with opening and
+  ending balances read from the rollover ledger (never summed across months), `parentRollups` and
+  `priorYear`. Apex computes every amount; the audit records the workspace and year only.
   `apex_budgets_recommend` (READ, `GET /api/budgets/recommendations`) proposes envelopes (with current
   and proposed rollover policy and merge balance previews) and saves nothing; `selected` sizes
   Everything Else for the proposals the user picked. A merge is one `apex_budgets_save_envelope` call

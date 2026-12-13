@@ -4,6 +4,8 @@ Wraps Apex's budget REST API (capability ``budgets``, PERSONAL workspaces):
 
 * ``GET /api/budgets/summary`` and ``GET /api/budgets/lines/{id}/history`` (scope
   ``apex:budgets.read``): one month's budget, or one envelope month by month.
+* ``GET /api/budgets/annual`` (read): a calendar year's allocation, spending and variance by
+  month, group and envelope, from the same rollover ledger.
 * ``GET /api/budgets/recommendations`` (read): proposed envelopes from spending history.
 * ``PUT /api/budgets/lines`` and ``DELETE /api/budgets/lines/{id}`` (scope
   ``apex:budgets.write``): save or remove an envelope the user approved, from a month on;
@@ -81,6 +83,24 @@ def summarize_budgets(args: SummarizeBudgetsInput, ctx: CallContext, session: Se
         )
     params = {"month": args.month} if args.month else None
     return apex_call(get_settings(), creds, "GET", "/api/budgets/summary", params=params)
+
+
+class AnnualBudgetInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    workspace_id: str = Field(..., description=WORKSPACE_ID_DESC)
+    year: int | None = Field(
+        None,
+        ge=2000,
+        le=2100,
+        description="Calendar year. Defaults to the current year.",
+    )
+
+
+def annual_budget(args: AnnualBudgetInput, ctx: CallContext, session: Session) -> Any:
+    creds = _creds(ctx, args.workspace_id, SCOPE_BUDGETS_READ)
+    params = {"year": args.year} if args.year else None
+    return apex_call(get_settings(), creds, "GET", "/api/budgets/annual", params=params)
 
 
 class RecommendBudgetsInput(BaseModel):
@@ -323,6 +343,39 @@ def register(registry) -> None:
             ),
             input_model=SummarizeBudgetsInput,
             handler=summarize_budgets,
+            **common,
+        )
+    )
+    registry.add(
+        ToolSpec(
+            name="apex_budgets_annual",
+            risk=RiskLevel.READ,
+            description=(
+                "Get how the household did against its budget over a calendar year (default: "
+                "this year): whether it is over or under, which envelopes are responsible and "
+                "how monthly surpluses made up for deficits. state is COMPLETE, YEAR_TO_DATE or "
+                "PLANNED. annualAllocation is the sum of each month's own allocation (never "
+                "today's amount times twelve, never rollover); allocationToDate and "
+                "actualToDate cover the months reported (reportingThrough, the month in "
+                "progress counted in full), and variance = allocationToDate - actualToDate "
+                "(positive = under budget), utilization is actual as a percent of "
+                "allocationToDate. In a YEAR_TO_DATE year compare actual with allocationToDate, "
+                "never with annualAllocation, and say which one you used. months gives each "
+                "month's allocated, actual, variance and cumulativeVariance (a deficit one month "
+                "can be recovered later). groups lists FIXED, FAMILY_SUPPORT (shown apart from "
+                "fixed obligations), FLEXIBLE, SINKING and EVERYTHING_ELSE; envelopes give each "
+                "envelope's allocation, actual, variance, utilization, openingBalance and "
+                "endingBalance (the rollover ledger's balance at the last reported month, null "
+                "when rollover is off; balances are read, never added across months) and "
+                "status; parentRollups combine envelopes that share a top-level category (for "
+                "example Food & Dining); priorYear is last year's same months, for comparisons; "
+                "projection is a rough pace-based year-end guess when the server sends one. "
+                "Apex computes every amount and excludes transfers, investments and "
+                "excluded transactions; report them as returned. Budgets exist in PERSONAL "
+                "workspaces."
+            ),
+            input_model=AnnualBudgetInput,
+            handler=annual_budget,
             **common,
         )
     )
