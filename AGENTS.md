@@ -136,7 +136,7 @@ with Open WebUI's native tool-server UI:
 - Transaction edits (`providers/apex/transaction_edit.py`): `apex_transactions_list_accounts`
   (the workspace's own accounts: id, name, bank, subtype, currency; never numbers or balances),
   `apex_transactions_create` and `apex_transactions_update`, over Apex's
-  `GET /api/transactions/accounts`, `POST /api/transactions` and `PATCH /api/transactions/{id}`
+  `GET /api/transactions/accounts`, `POST /api/transactions/agent` and `PATCH /api/transactions/{id}`
   (scope `apex:transactions.write`, capability `transactionInsights`). Create and update stay two
   tools, never an upsert: transactions have no natural key, so a wrong id must fail as
   `not_found`, not become a duplicate. Create books into the review inbox (source AGENT, needs

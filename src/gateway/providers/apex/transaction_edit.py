@@ -1,7 +1,7 @@
 """Apex transaction edits: list the workspace's accounts, add a transaction, edit one.
 
 These wrap Apex's agent transaction routes (``GET /api/transactions/accounts``,
-``POST /api/transactions``, ``PATCH /api/transactions/{id}``). Create and update are separate
+``POST /api/transactions/agent``, ``PATCH /api/transactions/{id}``). Create and update are separate
 tools on purpose: transactions have no natural key, so an upsert would turn a wrong id into a
 silent duplicate. Apex runs the same create/update the app uses (account and category
 ownership, the duplicate check, rental and amount rules) and only reaches the workspace's own
@@ -170,7 +170,7 @@ def create_transaction(args: CreateTransactionInput, ctx: CallContext, session: 
     }
     creds = _creds(ctx, args.workspace_id, SCOPE_TRANSACTIONS_WRITE)
     try:
-        return apex_call(get_settings(), creds, "POST", "/api/transactions", json=body)
+        return apex_call(get_settings(), creds, "POST", "/api/transactions/agent", json=body)
     except ToolError as exc:
         # Apex refuses a same account/day/amount/merchant repeat with 409.
         if "(409)" in str(exc):

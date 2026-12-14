@@ -90,7 +90,7 @@ def test_create_sends_the_required_fields_and_only_set_optional_ones(captured):
     )
     transaction_edit.create_transaction(args, _ctx(), None)
     assert captured[0]["method"] == "POST"
-    assert captured[0]["path"] == "/api/transactions"
+    assert captured[0]["path"] == "/api/transactions/agent"
     assert captured[0]["json"] == {
         "accountId": "acc-1",
         "date": "2026-12-01",
