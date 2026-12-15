@@ -125,6 +125,12 @@ _SAFE_FIELDS: dict[str, set[str]] = {
         "discard_merged_balances",
     },
     "apex_budgets_remove_envelope": {"workspace_id", "budget_line_id", "effective_month"},
+    # Vehicle trips: ids, months and the flag only (never purpose, km or dates).
+    "apex_vehicle_list_trips": {"workspace_id", "year", "month"},
+    "apex_vehicle_monthly": {"workspace_id", "year"},
+    "apex_vehicle_log_trip": {"workspace_id", "is_business"},
+    "apex_vehicle_update_trip": {"workspace_id", "trip_id", "is_business"},
+    "apex_vehicle_delete_trip": {"workspace_id", "trip_id"},
     "apex_transactions_search": {
         "workspace_id",
         "period",

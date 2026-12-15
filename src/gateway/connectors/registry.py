@@ -19,6 +19,7 @@ from gateway.providers.apex import expenses as apex_expenses
 from gateway.providers.apex import read as apex_read
 from gateway.providers.apex import transaction_edit as apex_transaction_edit
 from gateway.providers.apex import transactions as apex_transactions
+from gateway.providers.apex import vehicle as apex_vehicle
 from gateway.providers.apex import wealth as apex_wealth
 from gateway.providers.apex import write as apex_write
 from gateway.providers.apex.client import (
@@ -148,6 +149,7 @@ def _register_apex(registry: ToolRegistry, _settings: Settings) -> None:
     apex_transaction_edit.register(registry)
     apex_budgets.register(registry)
     apex_expense_edit.register(registry)
+    apex_vehicle.register(registry)
 
 
 def _register_apex_wealth(registry: ToolRegistry, _settings: Settings) -> None:

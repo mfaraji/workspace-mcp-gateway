@@ -191,6 +191,14 @@ with Open WebUI's native tool-server UI:
   MEDIUM and apply from `effective_month` (default this month): earlier months keep their
   configuration. Apex confines both to the token's workspace and computes every amount. Audit: ids,
   enums, flags and months only (never names, descriptions or amounts).
+- Vehicle trips (`apex_vehicle_*`, `providers/apex/vehicle.py`, capability `mileage`, BUSINESS
+  workspaces) wrap Apex's `/api/vehicle/trips` and `/api/vehicle/months` (scopes
+  `apex:mileage.read|write`): list trips, monthly summary, log (LOW), update and delete (MEDIUM).
+  Apex keeps one reimbursable "Vehicle - <Month>" expense per month in step with the trips at the
+  CRA tiered rate: an unpaid one is updated in place; once reimbursed (has a reimbursement item) it
+  is never changed, extra km are filed as a new expense for the difference, and a month that drops
+  below what was paid reports `overpaidAmount` (nothing is credited or deleted). Apex computes every
+  amount. Audit: ids, months and the business flag only, never purpose, km or dates.
 - Business revenue (`apex_revenue_summary`, `providers/apex/read.py`) wraps Apex's
   `GET /api/invoices/revenue` (scope `apex:invoicing.read`, capability `invoicing`): every
   client of the workspace unless `client_id` is given, invoice subtotals before GST/HST,

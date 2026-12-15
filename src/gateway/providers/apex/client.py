@@ -56,6 +56,8 @@ SCOPE_TRANSACTIONS_READ = "apex:transactions.read"
 SCOPE_TRANSACTIONS_WRITE = "apex:transactions.write"
 SCOPE_BUDGETS_READ = "apex:budgets.read"
 SCOPE_BUDGETS_WRITE = "apex:budgets.write"
+SCOPE_MILEAGE_READ = "apex:mileage.read"
+SCOPE_MILEAGE_WRITE = "apex:mileage.write"
 SCOPE_EXPENSES_READ = "apex:expenses.read"
 SCOPE_EXPENSES_WRITE = "apex:expenses.write"
 
@@ -66,6 +68,7 @@ CAP_WEALTH_WORKSPACE = "wealthWorkspace"
 CAP_TRANSACTIONS = "transactionInsights"  # Personal, Business and Rental
 CAP_RENTAL_BOOKS = "rentalBooks"  # Rental workspaces only
 CAP_BUDGETS = "budgets"  # Personal workspaces
+CAP_MILEAGE = "mileage"  # Business workspaces
 
 _WORKSPACE_CACHE_TTL = 60.0
 _WORKSPACE_CACHE_MAX = 1024
