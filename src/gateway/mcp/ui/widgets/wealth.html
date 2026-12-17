@@ -365,6 +365,7 @@ select.field { padding-inline: 8px; }
   var TAB_OF = { apex_wealth_list_accounts: 'accounts', apex_wealth_get_accounts_summary: 'accounts', apex_wealth_get_investments_summary: 'investments',
     apex_wealth_get_positions: 'investments', apex_wealth_get_net_worth_history: 'networth' };
   function initial(data) {
+    state.seeded = true; // the tool's own result wins over the default-workspace reload
     var name = app.toolName || '';
     if (app.args && app.args.workspace_id) { state.workspaceId = String(app.args.workspace_id); syncWorkspace(); }
     state.tab = TAB_OF[name] || 'accounts';
@@ -392,7 +393,7 @@ select.field { padding-inline: 8px; }
     onResult: initial,
     onError: function (error) { state.loaded = true; state.error = t('failed') + error.message; render(); },
     onReady: function () {
-      loadWorkspaces().then(function () { if (pickDefaultWorkspace()) reload(); else render(); });
+      loadWorkspaces().then(function () { if (pickDefaultWorkspace() && !state.seeded) reload(); else render(); });
     }
   });
 })();

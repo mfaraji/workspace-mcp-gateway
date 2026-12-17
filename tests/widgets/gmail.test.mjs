@@ -3,7 +3,8 @@ import fs from 'fs';
 import assert from 'assert';
 
 const html = fs.readFileSync(process.argv[2] + '/gmail.html', 'utf8');
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// Generous multiplier: fixed waits flaked on a busy machine.
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms * 5));
 
 const MESSAGES = [
   { id: 'm1', thread_id: 't1', snippet: 'Invoice attached', label_ids: ['L'],

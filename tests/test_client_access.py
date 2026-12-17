@@ -15,7 +15,7 @@ from sqlalchemy.pool import StaticPool
 from starlette.requests import Request
 
 from gateway.access import policy, routes
-from gateway.db.models import ClientGrant, User
+from gateway.db.models import ClientGrant, User, UserToolSetting
 from gateway.identity.models import AuthenticatedUser, IdentityError
 from gateway.mcp.context import _current_user
 from gateway.mcp.server import build_mcp, product_tool_filter
@@ -72,6 +72,7 @@ def request(method="GET", client="client-a", user="alice", csrf=True):
             },
             "app": SimpleNamespace(
                 state=SimpleNamespace(
+                    access_specs={},
                     access_catalog=[
                         {"slug": "calendar", "tools": [{"name": "google_calendar_list_events"}]}
                     ]
@@ -291,6 +292,7 @@ def telegram_request(method="GET"):
 def test_telegram_catalog_only_returns_requested_connector_and_client(store):
     scope, alice, _ = store
     with scope() as session:
+        UserToolSetting.__table__.create(session.bind)
         session.add(
             ClientGrant(
                 user_id=alice,

@@ -408,6 +408,7 @@ select.field { padding-inline: 8px; }
   }
 
   function initial(data) {
+    state.seeded = true; // the tool's own result wins over the default-workspace reload
     var name = app.toolName || '';
     if (app.args && app.args.workspace_id) { state.workspaceId = String(app.args.workspace_id); syncWorkspace(); }
     var d = unwrap(data);
@@ -432,7 +433,7 @@ select.field { padding-inline: 8px; }
     onResult: initial,
     onError: function (error) { state.loaded = true; state.error = t('failed') + error.message; render(); },
     onReady: function () {
-      loadWorkspaces().then(function () { if (pickDefaultWorkspace()) reload(); else render(); });
+      loadWorkspaces().then(function () { if (pickDefaultWorkspace() && !state.seeded) reload(); else render(); });
     }
   });
 })();

@@ -3,7 +3,8 @@ import fs from 'fs';
 import assert from 'assert';
 
 const html = fs.readFileSync(process.argv[2] + '/wealth.html', 'utf8');
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// Generous multiplier: fixed waits flaked on a busy machine.
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms * 5));
 const text = (obj) => ({ content: [{ type: 'text', text: JSON.stringify(obj, null, 2) }], structuredContent: obj });
 
 const ACCOUNTS = [

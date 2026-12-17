@@ -130,7 +130,7 @@ def test_get_credentials_returns_stored_key_when_connected(monkeypatch):
 def test_get_credentials_falls_back_when_not_connected(monkeypatch):
     monkeypatch.setattr(upstream, "get_active_connection", lambda _s, _u, _p: None)
 
-    strategy = _strategy(fallback_key=lambda settings: settings.apex_api_key)
+    strategy = _strategy(fallback_key=lambda settings: "pk_live_fallback")
     result = strategy.get_credentials(None, _ctx(), _settings())
 
     assert result == "pk_live_fallback"

@@ -29,6 +29,7 @@ def req(token="token", origin="https://mcp.example.test"):
             ],
             "app": SimpleNamespace(
                 state=SimpleNamespace(
+                    access_specs={},
                     access_catalog=[
                         {
                             "slug": "telegram",

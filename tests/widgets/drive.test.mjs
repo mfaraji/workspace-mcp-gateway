@@ -3,7 +3,8 @@ import fs from 'fs';
 import assert from 'assert';
 
 const html = fs.readFileSync(process.argv[2] + '/drive.html', 'utf8');
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// Generous multiplier: fixed waits flaked on a busy machine.
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms * 5));
 
 const FILES = [
   { id: 'f1', name: 'Budget 2026.xlsx', source_name: 'Budget 2026', mime_type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',

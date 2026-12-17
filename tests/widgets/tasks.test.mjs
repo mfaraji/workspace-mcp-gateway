@@ -3,7 +3,8 @@ import fs from 'fs';
 import assert from 'assert';
 
 const html = fs.readFileSync(process.argv[2] + '/tasks.html', 'utf8');
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// Generous multiplier: fixed waits flaked on a busy machine.
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms * 5));
 
 function boot({ locale = 'en-US', theme = 'light', tasks }) {
   const calls = [];

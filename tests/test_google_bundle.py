@@ -84,7 +84,8 @@ def test_app_mounts_the_bundle_and_publishes_its_oauth_resource(monkeypatch):
     mounts = {getattr(r, "path", None) for r in app.routes}
     assert "/mcp/google" in mounts and "/mcp/gmail" in mounts
     client = TestClient(app, follow_redirects=False)
-    assert client.get("/mcp/google").status_code == 307  # trailing-slash redirect, like others
+    # Identity middleware answers before any trailing-slash redirect: unauthenticated = 401.
+    assert client.get("/mcp/google").status_code == 401
     meta = client.get("/.well-known/oauth-protected-resource/mcp/google")
     assert meta.status_code == 200
     assert meta.json()["resource"].endswith("/mcp/google")

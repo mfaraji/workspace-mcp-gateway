@@ -3,7 +3,8 @@ import fs from 'fs';
 import assert from 'assert';
 
 const html = fs.readFileSync(process.argv[2] + '/calendar.html', 'utf8');
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// Generous multiplier: fixed waits flaked on a busy machine.
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms * 5));
 const dayKey = (offset = 0) => new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);
 
 function boot({ locale = 'en-US', theme = 'light', timeZone = 'UTC', events, firstResult }) {

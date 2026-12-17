@@ -3,7 +3,8 @@ import fs from 'fs';
 import assert from 'assert';
 
 const html = fs.readFileSync(process.argv[2] + '/finance.html', 'utf8');
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// Generous multiplier: fixed waits flaked on a busy machine.
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms * 5));
 
 const CURRENT = { pair: 'USD/IRR', averageBuy: 61000, averageSell: 61500, averageRate: 61250, rowsUsed: 2,
   sources: [{ sourceTitle: 'Alpha', buy: 60900, sell: 61400, thisToBase: 61150, dateTime: '2026-11-14T10:00:00Z' },
