@@ -303,6 +303,34 @@ class StagedFile(Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
 
 
+class ReceiptUpload(Base):
+    """A pending out-of-band receipt upload (``PUT /uploads/<id>``), bound to one expense.
+
+    ``content`` stays null until the bytes arrive, then holds the Fernet-encrypted,
+    base64-encoded file. ``status``: pending -> receiving -> uploaded. Rows are
+    deleted when completed and purged after ``expires_at``.
+    """
+
+    __tablename__ = "receipt_uploads"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    workspace_id: Mapped[str] = mapped_column(String(128))
+    expense_id: Mapped[str] = mapped_column(String(128))
+    filename: Mapped[str] = mapped_column(String(255))
+    mime_type: Mapped[str] = mapped_column(String(127))
+    size: Mapped[int] = mapped_column()
+    sha256: Mapped[str] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(16), default="pending")
+    content: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+
+
 class WebSearchToken(Base):
     """A web-search API token added by an admin on /connections (Fernet-encrypted)."""
 

@@ -117,6 +117,8 @@ def test_apex_filter_registers_expected_apex_tools():
         "apex_list_expense_categories",
         "apex_create_expense",
         "apex_upload_expense_receipt",
+        "apex_create_receipt_upload",
+        "apex_complete_receipt_upload",
         "apex_list_workspaces",
         "apex_transactions_find_categories",
         "apex_transactions_list_properties",

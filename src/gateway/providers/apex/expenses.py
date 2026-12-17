@@ -1,7 +1,7 @@
 """Apex expense tools: categories, agent-created expenses and receipt upload.
 
-Receipts arrive inline (``base64Content``) or as a ``file_ref`` staged by another tool;
-there is no out-of-band upload endpoint.
+Receipts arrive inline (``base64Content``), as a ``file_ref`` staged by another tool, or
+through the two-step same-origin upload in ``receipt_uploads`` for files over ~100 KB.
 
 Expenses created here land in the user's Apex review inbox, which belongs to no
 workspace; the user picks the workspace when reviewing. Credentials are user-level
@@ -431,7 +431,9 @@ def register(registry) -> None:
                 + "Attach a receipt file (PDF/image, max 10 MB) to an existing expense (its id "
                 "from apex_create_expense); Apex scans it with AI to fill blank details. Send "
                 "the file inline in base64Content + contentMimeType (optional fileName), or "
-                "pass file_ref (a file_ref from an email attachment download). A file already "
+                "pass file_ref (a file_ref from an email attachment download). For a file over "
+                "~100 KB do not send base64: use apex_create_receipt_upload, PUT the file "
+                "with curl, then apex_complete_receipt_upload. A file already "
                 "attached to another expense, or details that duplicate another expense, are "
                 "refused with error duplicate and the file is not attached."
             ),

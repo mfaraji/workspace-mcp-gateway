@@ -45,6 +45,8 @@ _SAFE_FIELDS: dict[str, set[str]] = {
     "apex_list_expense_categories": {"kind"},
     "apex_create_expense": {"category_id", "workspace_id"},
     "apex_upload_expense_receipt": {"expense_id", "workspace_id"},
+    "apex_create_receipt_upload": {"expense_id", "workspace_id"},
+    "apex_complete_receipt_upload": {"upload_id"},
     "apex_list_timesheets": {"workspace_id"},
     # Enums and ids only: no dates or amounts (see the spending tools).
     "apex_revenue_summary": {"workspace_id", "period", "currency", "basis", "client_id"},

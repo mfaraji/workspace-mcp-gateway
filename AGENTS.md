@@ -228,11 +228,14 @@ with Open WebUI's native tool-server UI:
   `business_share_percent` (default 100) and `gst_percent` (GST/HST included in the amount,
   default 13, 0 = none) are sent as `businessSharePercent`/`gstPercent` and saved on business
   workspaces (native or linked). Rejecting
-  in the inbox moves it to the Apex trash. LOW tier because the review is the human gate. Receipts are only ever sent inline in the tool
+  in the inbox moves it to the Apex trash. LOW tier because the review is the human gate. Receipts are sent inline in the tool
   call: `base64Content` + `contentMimeType` (a `data:` prefix, line breaks, URL-safe alphabet
   and missing padding are tolerated) or a `file_ref`/`receipt_file_ref` from the Gmail
   download, either when creating the expense or via `apex_upload_expense_receipt` to attach to
-  an existing one. There is no upload endpoint or ticket. A `sha256:<hex>:<path>` file reference
+  an existing one. Files over ~100 KB use the two-step same-origin flow
+  (`apex_create_receipt_upload` -> signed single-use `PUT /uploads/<id>` -> `apex_complete_receipt_upload`;
+  `providers/apex/receipt_uploads.py`, `api/uploads.py`, `docs/apex-receipt-upload.md`; bytes are held
+  encrypted in `receipt_uploads`, never on another host). A `sha256:<hex>:<path>` file reference
   the client app did not fill in gets a clear `invalid_input` (no expense is booked).
   Apex refuses duplicate expenses with 409 `duplicate_expense`, surfaced as error code
   `duplicate` (Apex's message names the existing item): the same `externalRef` (a repeated

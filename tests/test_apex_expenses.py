@@ -495,11 +495,12 @@ def test_unfilled_file_reference_gets_a_clear_error(captured, which):
     assert _api(captured) == []  # no expense booked without its receipt
 
 
-def test_descriptions_say_inline_only():
+def test_expense_tools_point_large_files_to_the_two_step_upload():
     registry = ToolRegistry()
     expenses.register(registry)
-    for spec in registry._specs:
-        assert "upload_url" not in spec.description and "curl" not in spec.description
+    by_name = {spec.name: spec.description for spec in registry._specs}
+    assert "apex_create_receipt_upload" in by_name["apex_upload_expense_receipt"]
+    assert "upload_url" not in "".join(by_name.values())
 
 
 # --- duplicates -------------------------------------------------------------------------
