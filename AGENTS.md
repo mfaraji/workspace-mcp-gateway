@@ -162,6 +162,9 @@ with Open WebUI's native tool-server UI:
   `apex_list_unbooked_expenses` (READ, `GET /api/expense-inbox/unbooked`, user-level
   `apex:expenses.read`, optional `workspace_id`) lists review-inbox expenses with no transaction
   yet, the only ones search cannot see.
+  `apex_list_review_inbox` (READ, `GET /api/expense-inbox/review`, user-level, no workspace) is the
+  whole Inbox page: booked (with `transactionId`/`workspaceId`) and unbooked items across all
+  workspaces. The inbox belongs to the user, so answer inbox questions with it first.
 - Budgets (`providers/apex/budgets.py`, capability `budgets`, PERSONAL workspaces) are envelopes
   (Apex budget lines) grouped FIXED / FLEXIBLE / SINKING (presentation only; never changes which
   envelope counts a transaction). `apex_budgets_summarize` (READ, `GET /api/budgets/summary?month=`,

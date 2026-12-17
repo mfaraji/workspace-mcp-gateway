@@ -235,6 +235,16 @@ def list_unbooked_expenses(
     return apex_call(settings, creds, "GET", "/api/expense-inbox/unbooked", params=params)
 
 
+class ListReviewInboxInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+def list_review_inbox(args: ListReviewInboxInput, ctx: CallContext, session: Session) -> Any:
+    settings = get_settings()
+    creds = apex_user_credentials(settings, ctx, scopes=[SCOPE_EXPENSES_READ])
+    return apex_call(settings, creds, "GET", "/api/expense-inbox/review")
+
+
 def _preview(args: UpdateExpenseInput) -> str:
     target = (
         f"expense {args.expense_id}" if args.expense_id else f"transaction {args.transaction_id}"
@@ -278,6 +288,28 @@ def register(registry) -> None:
             handler=update_expense,
             required_capability=CAP_TRANSACTIONS,
             preview_builder=_preview,
+        )
+    )
+    registry.add(
+        ToolSpec(
+            name="apex_list_review_inbox",
+            provider=PROVIDER,
+            risk=RiskLevel.READ,
+            description=(
+                "List the user's whole Apex review inbox, the same list as the Inbox page. "
+                "The inbox belongs to the user, not to one workspace: no workspace_id is "
+                "needed. Includes items already booked as a needs-review transaction "
+                "(booked=true, with transactionId and workspaceId where it lives) and drafts "
+                "with no transaction yet (booked=false, with missing). Each has id, merchant, "
+                "amount, currency, date, categoryId, source, suggestedWorkspaceIds and "
+                "receiptStatus (attached or missing). Use this first to answer what is in "
+                "the inbox or which items lack a receipt. Use id as expense_id (unbooked) or "
+                "transactionId as transaction_id (booked) with apex_update_expense, with the "
+                "workspace_id from the row (or one of suggestedWorkspaceIds for a draft)."
+            ),
+            input_model=ListReviewInboxInput,
+            handler=list_review_inbox,
+            required_capability="receiptReview",
         )
     )
     registry.add(

@@ -185,3 +185,29 @@ def test_list_unbooked_expenses_reads_the_inbox_with_user_credentials(monkeypatc
     assert summarize_input("apex_list_unbooked_expenses", {"workspace_id": "w1"}) == (
         "workspace_id='w1'"
     )
+
+
+def test_list_review_inbox_is_user_level_and_needs_no_workspace(monkeypatch):
+    calls = []
+    monkeypatch.setattr(expense_edit, "get_settings", lambda: None)
+    monkeypatch.setattr(
+        expense_edit,
+        "apex_user_credentials",
+        lambda settings, ctx, **kw: calls.append(kw) or apex_client.ApexCredentials("t", {}),
+    )
+    monkeypatch.setattr(
+        expense_edit,
+        "apex_call",
+        lambda settings, creds, method, path, **kw: calls.append((method, path, kw)) or {},
+    )
+    expense_edit.list_review_inbox(expense_edit.ListReviewInboxInput(), _ctx(), None)
+    assert calls == [
+        {"scopes": ["apex:expenses.read"]},
+        ("GET", "/api/expense-inbox/review", {}),
+    ]
+    registry = ToolRegistry()
+    expense_edit.register(registry)
+    spec = next(s for s in registry._specs if s.name == "apex_list_review_inbox")
+    assert spec.risk is RiskLevel.READ
+    assert "workspace_id" not in spec.input_model.model_fields
+    assert summarize_input("apex_list_review_inbox", {}) == ""

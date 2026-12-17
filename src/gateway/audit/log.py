@@ -99,6 +99,7 @@ _SAFE_FIELDS: dict[str, set[str]] = {
     },
     "apex_update_expense": {"workspace_id", "expense_id", "transaction_id", "only_if_missing"},
     "apex_list_unbooked_expenses": {"workspace_id"},
+    "apex_list_review_inbox": set(),
     "apex_transactions_update": {
         "workspace_id",
         "transaction_id",

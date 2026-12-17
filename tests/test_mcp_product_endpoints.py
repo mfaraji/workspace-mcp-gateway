@@ -135,6 +135,7 @@ def test_apex_filter_registers_expected_apex_tools():
         "apex_vehicle_monthly",
         "apex_vehicle_update_trip",
         "apex_list_unbooked_expenses",
+        "apex_list_review_inbox",
         "apex_budgets_summarize",
         "apex_budgets_annual",
         "apex_budgets_recommend",
