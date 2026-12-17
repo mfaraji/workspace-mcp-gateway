@@ -143,6 +143,7 @@ _SAFE_FIELDS: dict[str, set[str]] = {
         "sort",
         "limit",
         "receipt_status",
+        "review_status",
     },
     "google_calendar_list_calendars": {"account"},
     "google_calendar_list_accounts": set(),

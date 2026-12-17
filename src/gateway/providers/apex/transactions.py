@@ -256,6 +256,14 @@ class SearchInput(TransactionFilterInput):
             "Every row reports receiptStatus either way."
         ),
     )
+    review_status: Literal["needs_review", "approved"] | None = Field(
+        None,
+        description=(
+            "needs_review keeps only transactions still in the review inbox (booked by an "
+            "agent, receipt scan or import and not yet approved by the user); approved keeps "
+            "only reviewed ones. Omit for both. Every row reports reviewStatus either way."
+        ),
+    )
 
 
 def _filter_params(args: TransactionFilterInput) -> dict[str, Any]:
@@ -365,6 +373,8 @@ def search(args: SearchInput, ctx: CallContext, session: Session) -> Any:
     params["limit"] = args.limit
     if args.receipt_status:
         params["receipt"] = args.receipt_status
+    if args.review_status:
+        params["review"] = args.review_status
     return _get(ctx, args.workspace_id, "/api/transactions/search", params)
 
 
@@ -449,7 +459,9 @@ def register(registry) -> None:
                 "amount, for RENTAL "
                 "the property, treatment and T776 line, and receiptStatus (attached or "
                 "missing). receipt_status=missing lists only rows without a receipt, for "
-                "batch checks. Page with cursor/nextCursor. Use it to "
+                "batch checks. Every row also has reviewStatus (needs_review = still in the user's "
+                "review inbox); review_status=needs_review lists only the inbox. Page with "
+                "cursor/nextCursor. Use it to "
                 "show or verify what makes up a total, not to compute one."
             ),
             SearchInput,
