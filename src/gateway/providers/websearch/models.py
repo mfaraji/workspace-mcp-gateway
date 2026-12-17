@@ -20,6 +20,13 @@ class SearchInput(BaseModel):
             "and costlier: use it for research questions, not for simple lookups."
         ),
     )
+    include_images: bool = Field(
+        False,
+        description=(
+            "Also return pictures related to the query (url + description), for when seeing the "
+            "thing helps: a part, a plant, a pill, a button, a place. Show only these urls."
+        ),
+    )
 
 
 class FetchInput(BaseModel):
@@ -46,6 +53,15 @@ class SearchHit:
             "snippet": self.snippet,
             "published_date": self.published_date,
         }
+
+
+@dataclass(frozen=True)
+class SearchImage:
+    url: str
+    description: str = ""
+
+    def as_dict(self) -> dict:
+        return {"url": self.url, "description": self.description}
 
 
 @dataclass(frozen=True)

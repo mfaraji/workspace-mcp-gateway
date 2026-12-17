@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 from datetime import UTC, datetime, timedelta
 
@@ -24,7 +25,7 @@ from gateway.providers.websearch.adapters.base import (
     TokenFailure,
 )
 from gateway.providers.websearch.cache import ResultCache
-from gateway.providers.websearch.models import PageResult, SearchHit
+from gateway.providers.websearch.models import PageResult, SearchHit, SearchImage
 from gateway.providers.websearch.pool import TokenPool
 from gateway.providers.websearch.router import WebSearchRouter
 from gateway.providers.websearch.store import MemoryStateStore
@@ -441,3 +442,69 @@ def test_ui_token_cannot_shadow_an_env_token(caplog):
     ui = [PoolToken("tavily", "main", "ui-secret", source="ui")]
     merged = merge(env, ui)
     assert [t.secret for t in merged] == ["env-secret"]
+
+
+# -- pictures ---------------------------------------------------------------------------------
+
+
+def test_tavily_returns_https_images_only_when_asked():
+    seen = []
+
+    def handler(request):
+        body = json.loads(request.content)
+        seen.append(body)
+        return httpx.Response(
+            200,
+            json={
+                "results": [{"title": "T", "url": "https://e.test/a", "content": "c"}],
+                "images": [
+                    {"url": "https://img.test/1.jpg", "description": "sway bar link"},
+                    {"url": "http://img.test/plain.jpg", "description": "not https"},
+                    "https://img.test/2.jpg",
+                    {"url": "https://img.test/1.jpg", "description": "duplicate"},
+                ],
+                "usage": {"credits": 1},
+            },
+        )
+
+    tavily = adapter(TavilyAdapter, handler)
+    hits, cost = tavily.search("k", "q", 5, "basic")
+    assert len(hits) == 1 and cost == 1 and "include_images" not in seen[-1]
+
+    (hits, images), cost = tavily.search_with_images("k", "q", 5, "basic")
+    assert seen[-1]["include_images"] is True and seen[-1]["include_image_descriptions"] is True
+    assert [i.as_dict() for i in images] == [
+        {"url": "https://img.test/1.jpg", "description": "sway bar link"},
+        {"url": "https://img.test/2.jpg", "description": ""},
+    ]
+
+
+def test_router_images_prefer_picture_providers_and_cache_separately():
+    class PictureAdapter(FakeAdapter):
+        supports_images = True
+
+        def search_with_images(self, secret, query, n, depth):
+            self._go(secret)
+            return (
+                [SearchHit("hit", "https://e.test/1", "s")],
+                [SearchImage("https://i.test/p.jpg", "d")],
+            ), 1
+
+    adapters = {n: FakeAdapter(n) for n in ("firecrawl", "exa", "linkup")}
+    adapters["tavily"] = PictureAdapter("tavily")
+    tokens = [tok("exa", "e"), tok("tavily", "t")]
+    router, *_ = make(tokens, adapters=adapters)
+
+    deep = router.search("q", 5, "deep", images=True)  # deep order starts with exa
+    assert deep["provider"] == "tavily"
+    assert deep["images"] == [{"url": "https://i.test/p.jpg", "description": "d"}]
+
+    plain = router.search("q", 5, "deep")
+    assert plain["provider"] == "exa" and "images" not in plain and plain["cached"] is False
+    assert router.search("q", 5, "deep", images=True)["cached"] is True
+
+
+def test_providers_without_pictures_still_answer_image_searches():
+    router, *_ = make([tok("firecrawl", "f")], ttl=0)
+    result = router.search("q", 5, "basic", images=True)
+    assert result["provider"] == "firecrawl" and result["images"] == []

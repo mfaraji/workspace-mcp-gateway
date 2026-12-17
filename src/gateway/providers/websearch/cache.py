@@ -15,9 +15,10 @@ from collections.abc import Callable
 from typing import Any
 
 
-def search_key(query: str, max_results: int, depth: str) -> str:
+def search_key(query: str, max_results: int, depth: str, images: bool = False) -> str:
     normalized = re.sub(r"\s+", " ", query).strip().casefold()
-    return hashlib.sha256(f"search|{normalized}|{max_results}|{depth}".encode()).hexdigest()
+    kind = "search+images" if images else "search"
+    return hashlib.sha256(f"{kind}|{normalized}|{max_results}|{depth}".encode()).hexdigest()
 
 
 class ResultCache:

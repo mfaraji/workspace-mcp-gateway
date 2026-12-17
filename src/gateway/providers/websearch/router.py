@@ -41,19 +41,32 @@ class WebSearchRouter:
         self.token_source = token_source
 
     # -- public -----------------------------------------------------------------------
-    def search(self, query: str, max_results: int, depth: str) -> dict:
-        key = search_key(query, max_results, depth)
+    def search(self, query: str, max_results: int, depth: str, images: bool = False) -> dict:
+        key = search_key(query, max_results, depth, images)
         hit = self.cache.get(key)
         if hit is not None:
             return {**hit, "cached": True}
         order = DEEP_ORDER if depth == "deep" else BASIC_ORDER
-        provider, hits = self._run(
-            "search",
-            depth,
-            max_results,
-            order,
-            lambda adapter, token: adapter.search(token.secret, query, max_results, depth),
-        )
+        if images:
+            # Providers that return pictures go first; the rest still answer the text search.
+            order = tuple(sorted(order, key=lambda name: not self.adapters[name].supports_images))
+            provider, (hits, pictures) = self._run(
+                "search",
+                depth,
+                max_results,
+                order,
+                lambda adapter, token: adapter.search_with_images(
+                    token.secret, query, max_results, depth
+                ),
+            )
+        else:
+            provider, hits = self._run(
+                "search",
+                depth,
+                max_results,
+                order,
+                lambda adapter, token: adapter.search(token.secret, query, max_results, depth),
+            )
         result = {
             "query": query,
             "depth": depth,
@@ -61,6 +74,8 @@ class WebSearchRouter:
             "cached": False,
             "results": [h.as_dict() for h in hits[:max_results]],
         }
+        if images:
+            result["images"] = [p.as_dict() for p in pictures]
         self.cache.put(key, result)
         return result
 

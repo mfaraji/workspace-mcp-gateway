@@ -8,9 +8,10 @@ from typing import Any
 
 import httpx
 
-from gateway.providers.websearch.models import PageResult, SearchHit
+from gateway.providers.websearch.models import PageResult, SearchHit, SearchImage
 
 SNIPPET_CHARS = 600
+MAX_IMAGES = 6
 
 
 class FailureKind(enum.Enum):
@@ -43,6 +44,22 @@ def clean(text: Any, limit: int = SNIPPET_CHARS) -> str:
     return value if len(value) <= limit else value[: limit - 1].rstrip() + "…"
 
 
+def https_images(items: Any) -> list[SearchImage]:
+    """Keep distinct https picture urls (strings or {url, description}), at most MAX_IMAGES."""
+    out: list[SearchImage] = []
+    seen: set[str] = set()
+    for item in items if isinstance(items, list) else []:
+        url = item if isinstance(item, str) else item.get("url") if isinstance(item, dict) else None
+        if not isinstance(url, str) or not url.startswith("https://") or url in seen:
+            continue
+        seen.add(url)
+        description = item.get("description") if isinstance(item, dict) else ""
+        out.append(SearchImage(url, clean(description, 300)))
+        if len(out) == MAX_IMAGES:
+            break
+    return out
+
+
 def title_from_markdown(markdown: str) -> str | None:
     match = re.search(r"^#\s+(.+)$", markdown, re.MULTILINE)
     return clean(match.group(1), 200) if match else None
@@ -54,6 +71,7 @@ class Adapter:
     name = ""
     display = ""
     supports_fetch = False
+    supports_images = False
     # Tokens of this provider need a gateway-side unit label in the admin UI.
     unit = "credits"
 
@@ -64,6 +82,13 @@ class Adapter:
     # -- contract ---------------------------------------------------------------------
     def search(self, secret: str, query: str, n: int, depth: str) -> tuple[list[SearchHit], float]:
         raise NotImplementedError
+
+    def search_with_images(
+        self, secret: str, query: str, n: int, depth: str
+    ) -> tuple[tuple[list[SearchHit], list[SearchImage]], float]:
+        """Search and also return related pictures; providers without images return none."""
+        hits, cost = self.search(secret, query, n, depth)
+        return (hits, []), cost
 
     def fetch(self, secret: str, url: str) -> tuple[PageResult, float]:
         raise ProviderFailure("fetch is not supported")

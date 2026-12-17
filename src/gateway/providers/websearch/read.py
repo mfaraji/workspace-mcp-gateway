@@ -14,7 +14,7 @@ PROVIDER = "web"
 
 
 def web_search(args: SearchInput, _ctx: CallContext, _session: Session) -> Any:
-    return get_router().search(args.query, args.max_results, args.depth)
+    return get_router().search(args.query, args.max_results, args.depth, args.include_images)
 
 
 def web_fetch_page(args: FetchInput, _ctx: CallContext, _session: Session) -> Any:
@@ -31,8 +31,10 @@ def register(registry) -> None:
                 "Search the web and return a list of results (title, url, snippet, "
                 "published_date when known). Results look the same whichever search provider "
                 "answered. Use depth='deep' only for research questions; the default 'basic' "
-                "suits lookups. Identical searches within 6 hours are served from a cache "
-                "(cached=true). To read a result in full, pass its url to web_fetch_page."
+                "suits lookups. include_images=true also returns related pictures (https url + "
+                "description) to show when seeing the thing helps. Identical searches within "
+                "6 hours are served from a cache (cached=true). To read a result in full, pass "
+                "its url to web_fetch_page."
             ),
             input_model=SearchInput,
             handler=web_search,

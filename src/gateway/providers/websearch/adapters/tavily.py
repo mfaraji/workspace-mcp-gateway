@@ -8,6 +8,7 @@ from gateway.providers.websearch.adapters.base import (
     ProviderFailure,
     TokenFailure,
     clean,
+    https_images,
     title_from_markdown,
 )
 from gateway.providers.websearch.models import PageResult, SearchHit
@@ -19,6 +20,7 @@ class TavilyAdapter(Adapter):
     name = "tavily"
     display = "Tavily"
     supports_fetch = True
+    supports_images = True
     unit = "credits"
 
     def _headers(self, secret: str) -> dict[str, str]:
@@ -36,6 +38,14 @@ class TavilyAdapter(Adapter):
         return 2 if depth == "deep" else 1
 
     def search(self, secret, query, n, depth):
+        hits, _images, cost = self._search(secret, query, n, depth, images=False)
+        return hits, cost
+
+    def search_with_images(self, secret, query, n, depth):
+        hits, images, cost = self._search(secret, query, n, depth, images=True)
+        return (hits, images), cost
+
+    def _search(self, secret, query, n, depth, images):
         body = {
             "query": query,
             "max_results": n,
@@ -43,6 +53,9 @@ class TavilyAdapter(Adapter):
             "include_published_date": True,
             "include_usage": True,
         }
+        if images:
+            body["include_images"] = True
+            body["include_image_descriptions"] = True
         data = self.json(
             self.request("POST", f"{BASE}/search", headers=self._headers(secret), json=body)
         )
@@ -57,9 +70,10 @@ class TavilyAdapter(Adapter):
             if isinstance(r, dict) and r.get("url")
         ]
         cost = (data.get("usage") or {}).get("credits")
-        return hits, float(cost) if isinstance(cost, (int, float)) else self.estimate(
-            "search", depth, n
+        credits = (
+            float(cost) if isinstance(cost, (int, float)) else self.estimate("search", depth, n)
         )
+        return hits, https_images(data.get("images")), credits
 
     def fetch(self, secret, url):
         body = {"urls": [url], "format": "markdown"}
