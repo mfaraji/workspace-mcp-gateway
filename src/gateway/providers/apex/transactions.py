@@ -261,7 +261,12 @@ class SearchInput(TransactionFilterInput):
         description=(
             "needs_review keeps only transactions still in the review inbox (booked by an "
             "agent, receipt scan or import and not yet approved by the user); approved keeps "
-            "only reviewed ones. Omit for both. Every row reports reviewStatus either way."
+            "only reviewed ones. Omit for both. Every row reports reviewStatus either way. "
+            "needs_review also shows rows kept out of budget totals. Inbox items are read per "
+            "workspace: a purchase suggested for a rental or business workspace is often still "
+            "booked in the user's Personal workspace (for example in its rental ledger account), "
+            "so to list the whole inbox search every workspace, Personal included, and also "
+            "call the unbooked-expenses tool for drafts with no transaction yet."
         ),
     )
 
