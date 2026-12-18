@@ -59,9 +59,7 @@ def test_audit_document_is_owner_scoped_and_expires_after_retention(capella):
 
 
 def test_retention_follows_the_setting(monkeypatch, capella):
-    monkeypatch.setattr(
-        audit_log, "get_settings", lambda: capella_settings(audit_retention_days=7)
-    )
+    monkeypatch.setattr(audit_log, "get_settings", lambda: capella_settings(audit_retention_days=7))
     record_audit(_record())
     flush_audit()
     (options,) = next(iter(capella.collection_.insert_options.values()))

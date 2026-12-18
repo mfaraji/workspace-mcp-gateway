@@ -94,12 +94,8 @@ def test_time_field_distinguishes_all_day_from_timed():
 def test_event_start_is_past_uses_event_timezone():
     now = datetime(2026, 5, 31, 14, 0, tzinfo=ZoneInfo("UTC"))
 
-    assert write._event_start_is_past(
-        "2023-05-15T10:00:00", "America/Toronto", now
-    )
-    assert not write._event_start_is_past(
-        "2026-06-01T10:00:00", "America/Toronto", now
-    )
+    assert write._event_start_is_past("2023-05-15T10:00:00", "America/Toronto", now)
+    assert not write._event_start_is_past("2026-06-01T10:00:00", "America/Toronto", now)
 
 
 def test_unintentional_past_create_is_rejected_before_google_call(monkeypatch):
@@ -135,7 +131,5 @@ def test_delete_event_requires_then_accepts_confirmation():
     assert isinstance(first, confirm.NeedsConfirmation)
     assert "evt123" in first.preview
 
-    second = confirm.check(
-        settings, spec, args, ctx, confirmation_token=first.confirmation_token
-    )
+    second = confirm.check(settings, spec, args, ctx, confirmation_token=first.confirmation_token)
     assert isinstance(second, confirm.Allow)

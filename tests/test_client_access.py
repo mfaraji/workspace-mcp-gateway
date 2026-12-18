@@ -75,7 +75,7 @@ def request(method="GET", client="client-a", user="alice", csrf=True):
                     access_specs={},
                     access_catalog=[
                         {"slug": "calendar", "tools": [{"name": "google_calendar_list_events"}]}
-                    ]
+                    ],
                 )
             ),
         }
@@ -378,7 +378,6 @@ def test_resource_scope_cannot_be_forged(store, resource):
     req.session["target"]["resource"] = resource
     with pytest.raises(HTTPException):
         routes.save("client-a", routes.GrantBody(tools=[]), req)
-
 
 
 @pytest.mark.parametrize("method", ["PUT", "DELETE"])

@@ -10,6 +10,13 @@ workspaces; scopes ``apex:tax.read`` / ``apex:tax.write``):
 * ``POST /years/{year}/draft``: builds the draft for a year from invoices, expenses and assets,
   chained to the prior year.
 * ``GET /years/{year}/pdf``: the draft working papers as a PDF (staged as a ``file_ref``).
+* ``GET /years/{year}/lines/{code}``: the bookkeeping records behind one line's computed amount.
+* ``GET /years/{year}/draft-preview``: what generating the draft would store (stores nothing).
+
+Every GIFI line carries three figures: ``computed_amount`` (from bookkeeping in the year's exact
+dates, never stored), ``claimed_amount`` (what the person reports or reported; stored) and their
+``variance``, with ``source`` (COMPUTED, MANUAL, IMPORTED), ``override_reason`` and
+``expense_count``. ``amount`` stays as an alias of the claimed amount.
 
 Apex does the reading, the accounting and every number; nothing is filed with the CRA and
 finalizing a year stays in the Apex app. The model and the gateway only report what Apex returns.
@@ -55,8 +62,17 @@ _NOT_FILED = (
 )
 _WORKFLOW = (
     "Workflow: (1) import last year's filed return, (2) read the result's tieOuts and fix any "
-    "that fail with apex_tax_update_year, (3) generate this year's draft, (4) go through the "
-    "draft's checklist items with the user (action items first), (5) export the PDF."
+    "that fail with apex_tax_update_year, (3) generate this year's draft (apex_tax_preview_draft "
+    "shows what it would change first), (4) go through the draft's checklist, readiness blockers "
+    "and reconciliation items with the user (action items first), (5) export the PDF."
+)
+_COMPUTED_VS_CLAIMED = (
+    "Each GIFI line has computed_amount (what bookkeeping gives for the year's exact dates; null "
+    "when there is no bookkeeping coverage, never 0), claimed_amount (what the user reports or "
+    "reported; `amount` is the same figure), variance (claimed minus computed), source "
+    "(COMPUTED, MANUAL or IMPORTED), override_reason and expense_count. An imported filed return "
+    "is shown as reported; missing bookkeeping for it is a coverage note, not an error. Ask "
+    "apex_tax_get_line_detail for the records behind a computed amount."
 )
 _IMPORT_MIMES = {"application/pdf", "image/png", "image/jpeg"}
 # Marks a ``receipt_uploads`` row as a T2 import, so the receipt tools cannot complete it.
@@ -100,6 +116,43 @@ class GetYearInput(BaseModel):
 
     workspace_id: str = Field(..., description=WORKSPACE_ID_DESC)
     year: int = YearField
+    compare_with_bookkeeping: bool = Field(
+        False,
+        description=(
+            "For a year imported from a filed return: also return the amounts Apex would "
+            "compute from bookkeeping next to the reported ones. Off by default, because a "
+            "filed return is shown as reported and missing bookkeeping is not an error."
+        ),
+    )
+
+
+class GetLineDetailInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    workspace_id: str = Field(..., description=WORKSPACE_ID_DESC)
+    year: int = YearField
+    code: int = Field(
+        ...,
+        ge=1000,
+        le=9999,
+        description="GIFI code of the line, as returned by apex_tax_get_year.",
+    )
+
+
+class PreviewDraftInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    workspace_id: str = Field(..., description=WORKSPACE_ID_DESC)
+    year: int = YearField
+    fiscal_year_start: date | None = Field(
+        None, description="Preview for these exact dates (give both)."
+    )
+    fiscal_year_end: date | None = Field(None, description="Last day; it must fall in `year`.")
+
+    @model_validator(mode="after")
+    def _dates(self) -> PreviewDraftInput:
+        _both_dates(self.fiscal_year_start, self.fiscal_year_end, self.year)
+        return self
 
 
 class TaxDocument(BaseModel):
@@ -181,8 +234,47 @@ class TaxLine(BaseModel):
             "always shows it. Only a code the CRA list does not have keeps the text given here."
         ),
     )
-    amount: float | None = Field(None, description="This year's amount (null clears it).")
+    amount: float | None = Field(
+        None,
+        description=(
+            "This year's claimed amount (null clears it). Same as claimed_amount, kept so "
+            "existing callers keep working; give one of the two."
+        ),
+    )
+    claimed_amount: float | None = Field(
+        None,
+        description=(
+            "The amount to report for this line (null removes the line). On a year prepared "
+            "from bookkeeping, an amount that differs from computed_amount needs "
+            "override_reason; the computed amount is never overwritten and the claim is never "
+            "replaced when bookkeeping changes."
+        ),
+    )
+    override_reason: str | None = Field(
+        None,
+        max_length=500,
+        description=(
+            "Why the claimed amount differs from computed_amount (e.g. 'accountant adjustment: "
+            "personal portion removed'). Required on a prepared year when they differ."
+        ),
+    )
+    reset_to_computed: bool = Field(
+        False,
+        description=(
+            "Put the amount computed from bookkeeping back as the claimed amount and clear the "
+            "override. Do not combine with amount or claimed_amount."
+        ),
+    )
     prior_amount: float | None = Field(None, description="Prior-year comparative amount.")
+
+    @model_validator(mode="after")
+    def _one_claim(self) -> TaxLine:
+        given = {"amount", "claimed_amount"} & self.model_fields_set
+        if len(given) == 2 and self.amount != self.claimed_amount:
+            raise ValueError("amount and claimed_amount differ; give only claimed_amount")
+        if self.reset_to_computed and (given or "override_reason" in self.model_fields_set):
+            raise ValueError("reset_to_computed cannot be combined with an amount or a reason")
+        return self
 
 
 class CcaClass(BaseModel):
@@ -222,6 +314,49 @@ class TaxAttributes(BaseModel):
     grip: float | None = None
     rdtoh: float | None = None
     cda: float | None = None
+    # Explicit assumptions of the tax calculation (Apex never assumes silently).
+    isCcpc: bool | None = Field(
+        None, description="Canadian-controlled private corporation. Only true is supported."
+    )
+    province: str | None = Field(
+        None, min_length=2, max_length=2, description="Province of the permanent establishment."
+    )
+    businessLimitAllocated: float | None = Field(
+        None,
+        ge=0,
+        description="Small business limit allocated to this corporation (Schedule 23).",
+    )
+    priorYearAaii: float | None = Field(
+        None, ge=0, description="Adjusted aggregate investment income of the prior year."
+    )
+    priorYearTaxableCapital: float | None = Field(
+        None,
+        ge=0,
+        description="Taxable capital employed in Canada last year (default: under $10M).",
+    )
+    incomeClassOverrides: (
+        dict[
+            str,
+            Literal["ACTIVE", "INTEREST", "RENTAL", "ROYALTY", "CAPITAL_GAIN", "DIVIDEND", "OTHER"],
+        ]
+        | None
+    ) = Field(
+        None,
+        description=(
+            "How a revenue GIFI code is taxed, keyed by the 4-digit code, e.g. "
+            '{"8090": "INTEREST"}. Apex classifies by the code; use this only to correct it.'
+        ),
+    )
+    # Balance sheet facts Apex cannot know.
+    capitalContributions: float | None = Field(
+        None, ge=0, description="Share capital issued during the year."
+    )
+    shareholderLoan: float | None = Field(
+        None, description="Due to shareholder(s) at year end; negative means due FROM them."
+    )
+    gstHstPayable: float | None = Field(None, ge=0, description="GST/HST owing at year end.")
+    donationsThisYear: float | None = Field(None, ge=0)
+    priorYearTaxableIncome: float | None = None
 
 
 class UpdateYearInput(BaseModel):
@@ -309,9 +444,13 @@ class UpdateYearInput(BaseModel):
 def _line_body(line: TaxLine) -> dict[str, Any]:
     """Only the fields the caller set (null amount clears it)."""
     out: dict[str, Any] = {"code": line.code}
+    if line.reset_to_computed:
+        out["resetToComputed"] = True
     for field, key in (
         ("description", "description"),
         ("amount", "amount"),
+        ("claimed_amount", "claimedAmount"),
+        ("override_reason", "overrideReason"),
         ("prior_amount", "priorAmount"),
     ):
         if field in line.model_fields_set:
@@ -368,6 +507,26 @@ def get_year(args: GetYearInput, ctx: CallContext, session: Session) -> Any:
         _creds(ctx, args.workspace_id, SCOPE_TAX_READ),
         "GET",
         f"/api/corporate-tax/years/{args.year}",
+        params={"compare": "true"} if args.compare_with_bookkeeping else None,
+    )
+
+
+def get_line_detail(args: GetLineDetailInput, ctx: CallContext, session: Session) -> Any:
+    return apex_call(
+        get_settings(),
+        _creds(ctx, args.workspace_id, SCOPE_TAX_READ),
+        "GET",
+        f"/api/corporate-tax/years/{args.year}/lines/{args.code}",
+    )
+
+
+def preview_draft(args: PreviewDraftInput, ctx: CallContext, session: Session) -> Any:
+    return apex_call(
+        get_settings(),
+        _creds(ctx, args.workspace_id, SCOPE_TAX_READ),
+        "GET",
+        f"/api/corporate-tax/years/{args.year}/draft-preview",
+        params=_date_fields(args.fiscal_year_start, args.fiscal_year_end) or None,
     )
 
 
@@ -556,7 +715,12 @@ def complete_import_upload(
 def _update_preview(args: UpdateYearInput) -> str:
     parts: list[str] = []
     if args.lines:
-        parts.append("set GIFI lines " + ", ".join(str(line.code) for line in args.lines))
+        reset = [str(line.code) for line in args.lines if line.reset_to_computed]
+        claimed = [str(line.code) for line in args.lines if not line.reset_to_computed]
+        if claimed:
+            parts.append("set the claimed amount of GIFI lines " + ", ".join(claimed))
+        if reset:
+            parts.append("reset GIFI lines " + ", ".join(reset) + " to the computed amount")
     if args.remove_codes:
         parts.append("remove GIFI lines " + ", ".join(str(c) for c in args.remove_codes))
     if args.cca is not None:
@@ -574,8 +738,9 @@ def _update_preview(args: UpdateYearInput) -> str:
         )
     return (
         f"Correct the stored {args.year} corporate tax figures in Apex, or create the year as a "
-        f"manual year if none is stored: {'; '.join(parts)}? Editing a generated draft's "
-        "figures makes it a manual year that regenerating will not overwrite."
+        f"manual year if none is stored: {'; '.join(parts)}? A claimed amount is never replaced "
+        "when bookkeeping changes; a year recorded as filed is refused until an amendment is "
+        "started in Apex."
     )
 
 
@@ -611,11 +776,50 @@ def register(registry) -> None:
                 "as GIFI lines with prior-year comparatives (Schedules 125 and 100), Schedule 8 "
                 "(CCA by class), Schedule 1 (net income for tax), the estimated federal and "
                 "Ontario tax and due dates, carry-forwards, tie-out checks and the draft's "
-                "checklist of what still needs a person (action items first). Tell the user "
-                "every action and check item. " + _NOT_FILED
+                "checklist of what still needs a person (action items first), the record kind "
+                "(imported return, partial return, comparative figures, entered by hand or "
+                "prepared from bookkeeping), filing status, readiness blockers and the balance "
+                "sheet reconciliation. Tell the user every action, check and blocker. "
+                + _COMPUTED_VS_CLAIMED
+                + " "
+                + _NOT_FILED
             ),
             input_model=GetYearInput,
             handler=get_year,
+            **common,
+        )
+    )
+    registry.add(
+        ToolSpec(
+            name="apex_tax_get_line_detail",
+            risk=RiskLevel.READ,
+            description=(
+                "The bookkeeping behind one GIFI line's computed amount for a fiscal year: each "
+                "contributing expense or invoice with its original amount and currency, the "
+                "business-use share, the GST/HST (input tax credit) adjustment, the currency "
+                "conversion and the amount it contributes. The contributions add up to the "
+                "computed amount, so use it to explain or check a variance. Also lists expenses "
+                "that could not be mapped or have no category. Read-only. Pass the code from "
+                "apex_tax_get_year. " + _NOT_FILED
+            ),
+            input_model=GetLineDetailInput,
+            handler=get_line_detail,
+            **common,
+        )
+    )
+    registry.add(
+        ToolSpec(
+            name="apex_tax_preview_draft",
+            risk=RiskLevel.READ,
+            description=(
+                "Preview what apex_tax_generate_draft would store for a year, line by line "
+                "against what is stored now (current, proposed, change; claimed amounts the "
+                "user overrode are kept and flagged), with the tax calculation. Stores nothing. "
+                "Call it before generating or refreshing a draft so the user sees the effect. "
+                + _NOT_FILED
+            ),
+            input_model=PreviewDraftInput,
+            handler=preview_draft,
             **common,
         )
     )
@@ -690,8 +894,13 @@ def register(registry) -> None:
                 "is stored (a MANUAL year, so a filed return can be entered without a PDF): set "
                 "or remove GIFI lines by code, replace Schedule 8, set carry-forwards such as "
                 "instalments paid, dividends paid, losses available and associated corporations, "
-                "or set the year's dates (fiscal_year_start and fiscal_year_end). Only what you "
-                "pass changes; a finalized year is refused. Enter total and subtotal lines "
+                "or set the year's dates (fiscal_year_start and fiscal_year_end). On a line give "
+                "claimed_amount (or amount), with override_reason when it differs from "
+                "computed_amount on a year prepared from bookkeeping, or reset_to_computed to put "
+                "the computed amount back; computed amounts are never overwritten and a claim is "
+                "never replaced when bookkeeping changes. Only what you pass changes; a year "
+                "recorded as filed externally or assessed is refused (an amendment is started in "
+                "the Apex app). Enter total and subtotal lines "
                 "(8299, 9368, 2599, 3499, 3620, 3640 ...) as printed: they are kept as reported "
                 "figures and checked against the detail lines, never added into any sum. Use it "
                 "to fix a failed tie-out or to give the draft facts it asked for in its "
@@ -721,7 +930,8 @@ def register(registry) -> None:
                 "balance sheet, owner pay). Data is read only from the fiscal year's date "
                 "range. It saves a DRAFT year and returns it. It replaces only an earlier "
                 "generated draft, never imported, manual (including a draft that was edited) "
-                "or finalized figures. " + _DATES_NOTE + " "
+                "or filed figures, refuses a year with no bookkeeping rather than showing zeros, "
+                "and keeps claimed amounts the user overrode. " + _DATES_NOTE + " "
                 "Import last year first for opening balances. Walk the user through the "
                 "checklist. " + _NOT_FILED
             ),
@@ -737,9 +947,9 @@ def register(registry) -> None:
             description=(
                 "Export a stored fiscal year as PDF working papers (cover with due dates and "
                 "checklist, GIFI schedules with comparatives, Schedules 1 and 8, tax estimate), "
-                "every page stamped 'DRAFT - not filed'. Returns a file_ref (valid 15 minutes) "
-                "to hand to a Drive or email tool; the file never passes through the model. "
-                + _NOT_FILED
+                "every page marked as preparation working papers, not a filing. Returns a file_ref "
+                "(valid 15 minutes) to hand to a Drive or email tool; the file never passes "
+                "through the model. " + _NOT_FILED
             ),
             input_model=ExportPdfInput,
             handler=export_pdf,

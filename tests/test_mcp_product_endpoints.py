@@ -132,6 +132,8 @@ def test_apex_filter_registers_expected_apex_tools():
         "apex_vehicle_delete_trip",
         "apex_tax_list_years",
         "apex_tax_get_year",
+        "apex_tax_get_line_detail",
+        "apex_tax_preview_draft",
         "apex_tax_import_return",
         "apex_tax_update_year",
         "apex_tax_generate_draft",

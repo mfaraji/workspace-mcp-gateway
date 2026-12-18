@@ -52,9 +52,7 @@ def test_confirm_follows_the_tier_not_the_spec_flag():
         confirm.NeedsConfirmation,
     )
     # ... and a medium-by-default tool runs directly once lowered.
-    assert isinstance(
-        confirm.check(settings, _spec(), args, ctx, tier=RiskTier.LOW), confirm.Allow
-    )
+    assert isinstance(confirm.check(settings, _spec(), args, ctx, tier=RiskTier.LOW), confirm.Allow)
     # Read tools never ask, whatever tier is passed.
     assert isinstance(
         confirm.check(settings, _spec(risk=RiskLevel.READ), args, ctx, tier=RiskTier.MEDIUM),

@@ -74,9 +74,7 @@ def test_escape_drive_query_handles_slashes_and_quotes():
 
 def test_search_uses_safe_query_pagination_and_shared_drive_flags():
     files = _Files(listed={"files": [], "nextPageToken": "opaque", "incompleteSearch": True})
-    result = common.search_files(
-        _Service(files), query="O'Brien", page_token="prior", page_size=33
-    )
+    result = common.search_files(_Service(files), query="O'Brien", page_token="prior", page_size=33)
 
     assert "name contains 'O\\'Brien'" in files.list_kwargs["q"]
     assert "trashed = false" in files.list_kwargs["q"]
@@ -182,9 +180,7 @@ def test_shortcut_resolves_accessible_target_and_preserves_shortcut_identity():
 
 def _http_error(status: int, reason: str) -> HttpError:
     response = SimpleNamespace(status=status, reason="error")
-    content = (
-        '{"error":{"errors":[{"reason":"' + reason + '"}]}}'
-    ).encode()
+    content = ('{"error":{"errors":[{"reason":"' + reason + '"}]}}').encode()
     return HttpError(response, content, uri="https://google.invalid")
 
 
@@ -304,4 +300,3 @@ def test_unsupported_google_native_type_is_unselectable():
     )
     assert result["selectable"] is False
     assert result["unselectable_reason"] == "unsupported_type"
-

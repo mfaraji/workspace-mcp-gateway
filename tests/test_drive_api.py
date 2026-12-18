@@ -69,9 +69,7 @@ def test_disconnected_status_returns_user_bound_drive_authorization_url(monkeypa
 
     assert body["connected"] is False
     assert body["connection_state"] == "not_connected"
-    assert body["authorization_url"].startswith(
-        "https://mcp.ashpazi.shop/oauth/google/start?"
-    )
+    assert body["authorization_url"].startswith("https://mcp.ashpazi.shop/oauth/google/start?")
     assert "product=drive" in body["authorization_url"]
     assert "shared-secret-value" not in response.body.decode()
 
@@ -93,9 +91,7 @@ def test_connected_status_returns_only_account_identity(monkeypatch):
         ],
     )
     monkeypatch.setattr(drive, "session_scope", fake_session_scope)
-    monkeypatch.setattr(
-        drive, "get_active_connection", lambda *_a: connection
-    )
+    monkeypatch.setattr(drive, "get_active_connection", lambda *_a: connection)
 
     response = drive.status(_request())
 
@@ -131,9 +127,7 @@ def test_search_forwards_no_query_content_to_audit(monkeypatch):
     )
     monkeypatch.setattr(drive, "_audit", lambda **kwargs: audits.append(kwargs))
 
-    response = drive.files(
-        _request(), q="payroll acquisition", parent_id=None, page_size=25
-    )
+    response = drive.files(_request(), q="payroll acquisition", parent_id=None, page_size=25)
 
     assert response.status_code == 200
     assert audits[0]["input_summary"] == "query=<set> parent_id=<none>"
@@ -213,7 +207,4 @@ def test_download_response_is_private_and_closes_stream(monkeypatch):
     assert response.status_code == 200
     assert response.headers["cache-control"] == "no-store"
     assert response.headers["x-content-type-options"] == "nosniff"
-    assert "filename*=UTF-8''R%C3%A9sum%C3%A9.docx" in response.headers[
-        "content-disposition"
-    ]
-
+    assert "filename*=UTF-8''R%C3%A9sum%C3%A9.docx" in response.headers["content-disposition"]

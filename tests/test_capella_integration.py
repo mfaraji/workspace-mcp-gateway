@@ -42,9 +42,7 @@ def users():
     yield alice, bob
     repo = common.get_repository()
     for ctx in (alice, bob):
-        for row in repo.query_owned(
-            select="d.id", order_by="d.id", owner=ctx.user_id, limit=100
-        ):
+        for row in repo.query_owned(select="d.id", order_by="d.id", owner=ctx.user_id, limit=100):
             repo.remove(ctx.user_id, row["id"])
     client_mod.close_client()
 

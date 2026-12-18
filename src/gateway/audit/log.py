@@ -138,7 +138,9 @@ _SAFE_FIELDS: dict[str, set[str]] = {
     # Business settings: the workspace only (the response holds no identifiers either).
     "apex_get_business_settings": {"workspace_id"},
     "apex_tax_list_years": {"workspace_id"},
-    "apex_tax_get_year": {"workspace_id", "year"},
+    "apex_tax_get_year": {"workspace_id", "year", "compare_with_bookkeeping"},
+    "apex_tax_get_line_detail": {"workspace_id", "year", "code"},
+    "apex_tax_preview_draft": {"workspace_id", "year", "fiscal_year_start", "fiscal_year_end"},
     "apex_tax_import_return": {
         "workspace_id",
         "year",

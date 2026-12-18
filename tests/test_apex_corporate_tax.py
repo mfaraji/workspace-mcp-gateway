@@ -351,3 +351,166 @@ def test_audit_keeps_dates_but_not_amounts():
         },
     )
     assert "2024-12-02" in out and "2025-12-01" in out and "8299" not in out and "amount" not in out
+
+
+# --- computed vs claimed, line detail, preview ----------------------------------------------
+
+
+def test_get_year_can_ask_for_the_bookkeeping_comparison(sent):
+    tax.get_year(tax.GetYearInput(workspace_id="w1", year=2025), _ctx(), None)
+    tax.get_year(
+        tax.GetYearInput(workspace_id="w1", year=2025, compare_with_bookkeeping=True), _ctx(), None
+    )
+    assert "params" not in sent[0]  # fake_call does not record params: only the path matters here
+    assert [c["path"] for c in sent] == ["/api/corporate-tax/years/2025"] * 2
+
+
+def test_line_detail_is_a_read_on_the_line_route(sent):
+    spec = _specs()["apex_tax_get_line_detail"]
+    assert spec.risk is RiskLevel.READ
+    out = tax.get_line_detail(
+        tax.GetLineDetailInput(workspace_id="w1", year=2025, code=8523), _ctx(), None
+    )
+    assert out == {"ok": True}
+    assert sent[0]["method"] == "GET"
+    assert sent[0]["path"] == "/api/corporate-tax/years/2025/lines/8523"
+    assert sent.credentials[0]["scopes"] == ["apex:tax.read"]
+    assert sent.credentials[0]["capability"] == "corporateTaxYears"
+
+
+def test_line_detail_rejects_a_non_gifi_code():
+    for bad in (999, 10000):
+        with pytest.raises(ValidationError):
+            tax.GetLineDetailInput(workspace_id="w1", year=2025, code=bad)
+    with pytest.raises(ValidationError):
+        tax.GetLineDetailInput(workspace_id="w1", year=2025, code=8523, extra=1)
+
+
+def test_preview_is_a_read_that_stores_nothing(sent):
+    spec = _specs()["apex_tax_preview_draft"]
+    assert spec.risk is RiskLevel.READ
+    tax.preview_draft(tax.PreviewDraftInput(workspace_id="w1", year=2026), _ctx(), None)
+    assert sent[0]["method"] == "GET"
+    assert sent[0]["path"] == "/api/corporate-tax/years/2026/draft-preview"
+    assert sent.credentials[0]["scopes"] == ["apex:tax.read"]
+    with pytest.raises(ValidationError):
+        tax.PreviewDraftInput(workspace_id="w1", year=2026, fiscal_year_start=date(2025, 12, 2))
+
+
+def test_claimed_amount_reason_and_reset_reach_apex_under_apex_names(sent):
+    args = tax.UpdateYearInput(
+        workspace_id="w1",
+        year=2026,
+        lines=[
+            {"code": 8523, "claimed_amount": 120.5, "override_reason": "personal meals removed"},
+            {"code": 8760, "reset_to_computed": True},
+            {"code": 8000, "amount": 500},
+        ],
+    )
+    tax.update_year(args, _ctx(), None)
+    assert sent[0]["json"]["lines"] == [
+        {"code": 8523, "claimedAmount": 120.5, "overrideReason": "personal meals removed"},
+        {"code": 8760, "resetToComputed": True},
+        {"code": 8000, "amount": 500},  # backward compatible: `amount` still works
+    ]
+
+
+def test_a_claim_cannot_contradict_itself():
+    with pytest.raises(ValidationError, match="differ"):
+        tax.TaxLine(code=8000, amount=1, claimed_amount=2)
+    tax.TaxLine(code=8000, amount=1, claimed_amount=1)
+    with pytest.raises(ValidationError, match="reset_to_computed"):
+        tax.TaxLine(code=8000, reset_to_computed=True, claimed_amount=5)
+    with pytest.raises(ValidationError, match="reset_to_computed"):
+        tax.TaxLine(code=8000, reset_to_computed=True, override_reason="x")
+
+
+def test_update_preview_names_claims_and_resets_apart():
+    args = tax.UpdateYearInput(
+        workspace_id="w1",
+        year=2026,
+        lines=[
+            {"code": 8523, "claimed_amount": 1, "override_reason": "r"},
+            {"code": 8760, "reset_to_computed": True},
+        ],
+    )
+    text = tax._update_preview(args)
+    assert "claimed amount of GIFI lines 8523" in text
+    assert "reset GIFI lines 8760 to the computed amount" in text
+    assert "never replaced" in text
+
+
+def test_new_tax_assumptions_are_accepted_and_sent_only_when_set(sent):
+    tax.update_year(
+        tax.UpdateYearInput(
+            workspace_id="w1",
+            year=2026,
+            tax_attributes={
+                "isCcpc": True,
+                "province": "ON",
+                "businessLimitAllocated": 250000,
+                "incomeClassOverrides": {"8090": "INTEREST"},
+                "capitalContributions": 100,
+                "shareholderLoan": -50,
+                "gstHstPayable": 0,
+            },
+        ),
+        _ctx(),
+        None,
+    )
+    assert sent[0]["json"]["taxAttributes"] == {
+        "isCcpc": True,
+        "province": "ON",
+        "businessLimitAllocated": 250000,
+        "incomeClassOverrides": {"8090": "INTEREST"},
+        "capitalContributions": 100,
+        "shareholderLoan": -50,
+        "gstHstPayable": 0,
+    }
+    with pytest.raises(ValidationError):
+        tax.TaxAttributes(incomeClassOverrides={"8090": "SALARY"})
+    with pytest.raises(ValidationError):
+        tax.TaxAttributes(notAField=1)
+
+
+def test_the_new_tools_are_discoverable_with_contracts_in_their_schemas():
+    from gateway.providers.registry import published_schema
+
+    specs = _specs()
+    for name in ("apex_tax_get_line_detail", "apex_tax_preview_draft"):
+        schema = published_schema(specs[name])
+        assert {"workspace_id", "year"} <= set(schema["properties"])
+        assert "confirmation_token" not in schema["properties"]  # read tools
+    update = published_schema(specs["apex_tax_update_year"])
+    line = update["properties"]["lines"]["items"]["properties"]
+    assert {"amount", "claimed_amount", "override_reason", "reset_to_computed"} <= set(line)
+    assert "confirmation_token" in update["properties"]
+    get_year_text = specs["apex_tax_get_year"].description
+    for word in (
+        "computed_amount",
+        "claimed_amount",
+        "variance",
+        "override_reason",
+        "expense_count",
+    ):
+        assert word in get_year_text
+    assert "amount" in get_year_text  # alias kept
+    for name, spec in specs.items():
+        if name != "apex_tax_list_years":
+            assert "CRA" in spec.description  # working papers only, never implies filing
+
+
+def test_audit_never_records_figures_reasons_or_codes_beyond_the_whitelist():
+    out = summarize_input(
+        "apex_tax_update_year",
+        {
+            "workspace_id": "w1",
+            "year": 2026,
+            "lines": [{"code": 8523, "claimed_amount": 9, "override_reason": "private note"}],
+        },
+    )
+    assert out == "workspace_id='w1', year=2026"
+    detail = summarize_input(
+        "apex_tax_get_line_detail", {"workspace_id": "w1", "year": 2025, "code": 8523}
+    )
+    assert sorted(detail.split(", ")) == ["code=8523", "workspace_id='w1'", "year=2025"]

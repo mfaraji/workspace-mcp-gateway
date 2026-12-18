@@ -17,6 +17,7 @@ pytestmark = pytest.mark.skipif(
     reason="install jsdom: cd tests/widgets && npm install",
 )
 
+
 @pytest.mark.parametrize("uri", sorted(ui.WIDGETS))
 def test_widget_behaviour(uri, tmp_path):
     name = Path(ui.WIDGETS[uri][0]).stem

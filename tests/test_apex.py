@@ -68,8 +68,13 @@ def test_apex_request_sends_bearer_auth_and_returns_json(monkeypatch):
 
 @pytest.mark.parametrize(
     "status,expected_code",
-    [(401, "unauthorized"), (403, "forbidden"), (404, "not_found"), (429, "rate_limited"),
-     (500, "provider_error")],
+    [
+        (401, "unauthorized"),
+        (403, "forbidden"),
+        (404, "not_found"),
+        (429, "rate_limited"),
+        (500, "provider_error"),
+    ],
 )
 def test_apex_request_classifies_http_errors(monkeypatch, status, expected_code):
     monkeypatch.setattr(
@@ -177,9 +182,7 @@ def test_create_invoice_builds_timesheet_body(monkeypatch):
             "periodStart": "2026-07-01",
             "periodEnd": "2026-07-14",
             "notes": None,
-            "entries": [
-                {"workDate": "2026-07-01", "description": "Implementation", "hours": 6.0}
-            ],
+            "entries": [{"workDate": "2026-07-01", "description": "Implementation", "hours": 6.0}],
         },
     }
 

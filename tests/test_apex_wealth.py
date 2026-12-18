@@ -75,9 +75,7 @@ def captured(monkeypatch):
 )
 def test_parameterless_tools_call_their_path(captured, handler, path):
     assert handler(wealth.WorkspaceInput(workspace_id="w1"), _ctx(), None) == {"ok": True}
-    assert captured == [
-        dict(api_key="tok", method="GET", path=path, params=None)
-    ]
+    assert captured == [dict(api_key="tok", method="GET", path=path, params=None)]
 
 
 def test_get_positions_serialises_filters(captured):
@@ -123,8 +121,11 @@ def test_wealth_tools_are_read_only_and_carry_a_capability():
 
 
 def test_audit_records_only_safe_fields():
-    assert summarize_input(
-        "apex_wealth_get_positions", {"workspace_id": "w1", "account_id": "a1", "x": "s"}
-    ) == "account_id='a1', workspace_id='w1'"
+    assert (
+        summarize_input(
+            "apex_wealth_get_positions", {"workspace_id": "w1", "account_id": "a1", "x": "s"}
+        )
+        == "account_id='a1', workspace_id='w1'"
+    )
     assert summarize_input("apex_wealth_get_net_worth_history", {"months": 6}) == "months=6"
     assert summarize_input("apex_wealth_list_accounts", {"token": "secret"}) == ""

@@ -157,4 +157,3 @@ def test_tasks_service_reauth_error_includes_product_scoped_link(monkeypatch):
     message = str(exc_info.value)
     assert "reconnect here: https://mcp.ashpazi.shop/oauth/google/start?" in message
     assert "product=tasks" in message
-

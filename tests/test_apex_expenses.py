@@ -58,6 +58,7 @@ def captured(monkeypatch):
     monkeypatch.setattr(expenses, "get_settings", _settings)
     monkeypatch.setattr(expenses, "apex_call", fake_call)
     monkeypatch.setattr(expenses, "apex_upload", fake_upload)
+
     def fake_creds(settings, ctx, *, scopes, workspace_id, capability):
         calls.append({"kind": "creds", "workspace_id": workspace_id, "capability": capability})
         return apex_client.ApexCredentials("tok", {"X-Workspace-Id": workspace_id})

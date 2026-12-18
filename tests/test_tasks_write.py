@@ -202,7 +202,5 @@ def test_delete_task_requires_then_accepts_confirmation():
     assert isinstance(first, confirm.NeedsConfirmation)
     assert "task1" in first.preview
 
-    second = confirm.check(
-        settings, spec, args, ctx, confirmation_token=first.confirmation_token
-    )
+    second = confirm.check(settings, spec, args, ctx, confirmation_token=first.confirmation_token)
     assert isinstance(second, confirm.Allow)

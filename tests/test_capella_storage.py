@@ -188,9 +188,7 @@ def test_connect_failure_is_translated_logged_safely_and_cooled_down(caplog):
 
     def factory(_settings):
         calls.append(1)
-        raise cbx.AuthenticationException(
-            message=f"bad creds {SECRETS[0]} for {SECRETS[1]}"
-        )
+        raise cbx.AuthenticationException(message=f"bad creds {SECRETS[0]} for {SECRETS[1]}")
 
     client = CapellaClient(capella_settings(), cluster_factory=factory, clock=lambda: now[0])
     with caplog.at_level(logging.DEBUG):

@@ -129,9 +129,7 @@ def test_send_message_builds_send_message_body(monkeypatch):
         "get_credentials",
         lambda session, ctx, settings: "123:TOKEN",
     )
-    destination = SimpleNamespace(
-        id=uuid.uuid4(), alias="announcements", chat_id="-100123"
-    )
+    destination = SimpleNamespace(id=uuid.uuid4(), alias="announcements", chat_id="-100123")
     session = SimpleNamespace(add=lambda _value: None, commit=lambda: None)
     scalar_values = iter([destination, None])
     session.scalar = lambda _statement: next(scalar_values)

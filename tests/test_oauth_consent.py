@@ -58,7 +58,7 @@ def req(token="token", origin="https://mcp.example.test"):
                                 }
                             ],
                         },
-                    ]
+                    ],
                 )
             ),
         }

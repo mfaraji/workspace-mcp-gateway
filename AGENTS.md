@@ -215,6 +215,21 @@ with Open WebUI's native tool-server UI:
   staged as a `file_ref`, never returned to the model). Apex does the reading, the accounting and
   every number; nothing is filed with the CRA and FINALIZED stays an app-only action. The audit
   whitelist is workspace, year and the `replace` flag only: never GIFI amounts, notes or files.
+  Computed vs claimed: every GIFI line carries `computed_amount` (bookkeeping in the year's exact
+  dates, never stored, null when there is no bookkeeping, never 0), `claimed_amount` (stored; `amount`
+  is the same figure), `variance`, `source` (COMPUTED/MANUAL/IMPORTED), `override_reason` and
+  `expense_count`. `apex_tax_update_year` lines take `claimed_amount` (or `amount`), `override_reason`
+  (Apex requires it on a prepared year when the claim differs) and `reset_to_computed`; a claim is
+  never replaced when bookkeeping changes, and a year recorded as filed externally or assessed is
+  refused (amendments are started in the Apex app, never by a tool). `apex_tax_get_line_detail`
+  (READ) lists the records behind one computed amount; `apex_tax_preview_draft` (READ) shows what
+  generating would store, line by line. `apex_tax_get_year` takes `compare_with_bookkeeping` for a
+  filed return (off by default: missing bookkeeping for a filed year is a coverage note, not an
+  error). `apex_list_expense_categories` adds `gifi` (code, description, explicit) to business
+  categories. The tax assumptions (CCPC, province, business limit, prior-year AAII/taxable capital,
+  income class overrides, capital contributions, shareholder loan, GST/HST payable) are
+  `tax_attributes`; Apex never assumes silently. Audit adds only `compare_with_bookkeeping` and the
+  line `code`.
 - GST/HST returns (`apex_gst_*`, `providers/apex/gst_return.py`, capability `gstReturns`, incorporated
   BUSINESS workspaces) wrap Apex's `/api/gst-returns` REST API (scopes `apex:gst.read|write`): `list_periods`,
   `get_period`, `import_return` (a filed GST34 return or notice of assessment; LOW), `update_period` (MEDIUM;

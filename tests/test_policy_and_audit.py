@@ -62,9 +62,7 @@ def test_mutating_tool_requires_confirmation_then_executes():
     assert isinstance(first, confirm.NeedsConfirmation)
     assert first.confirmation_token
 
-    second = confirm.check(
-        settings, spec, args, ctx, confirmation_token=first.confirmation_token
-    )
+    second = confirm.check(settings, spec, args, ctx, confirmation_token=first.confirmation_token)
     assert isinstance(second, confirm.Allow)
 
 
@@ -77,7 +75,10 @@ def test_confirmation_token_is_bound_to_args():
 
     # Same token but different args must not be accepted.
     retry = confirm.check(
-        settings, spec, {"event_id": "DIFFERENT"}, ctx,
+        settings,
+        spec,
+        {"event_id": "DIFFERENT"},
+        ctx,
         confirmation_token=first.confirmation_token,
     )
     assert isinstance(retry, confirm.NeedsConfirmation)
