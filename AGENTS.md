@@ -202,6 +202,19 @@ with Open WebUI's native tool-server UI:
   is never changed, extra km are filed as a new expense for the difference, and a month that drops
   below what was paid reports `overpaidAmount` (nothing is credited or deleted). Apex computes every
   amount. Audit: ids, months and the business flag only, never purpose, km or dates.
+- Corporate tax (`apex_tax_*`, `providers/apex/corporate_tax.py`, capability `corporateTaxYears`,
+  incorporated BUSINESS workspaces) wraps Apex's `/api/corporate-tax` REST API (scopes
+  `apex:tax.read|write`): `list_years`, `get_year`, `import_return` (a filed T2 return or year-end
+  statements as a `file_ref` or inline base64; Apex reads the GIFI lines, Schedule 8 and
+  carry-forwards, links the year to the prior one and returns tie-out checks; an existing
+  imported/manual year needs `replace=true`, a finalized one is never replaced; LOW),
+  `update_year` (MEDIUM; corrections by GIFI code, Schedule 8, carry-forwards), `generate_draft`
+  (LOW; accrual revenue from issued invoices, expenses by GIFI code net of ITCs, CCA continuing
+  from last year's closing UCC, Schedule 1, an Ontario CCPC tax estimate and a checklist of what
+  needs a person; replaces only an earlier GENERATED draft) and `export_pdf` (READ; the PDF is
+  staged as a `file_ref`, never returned to the model). Apex does the reading, the accounting and
+  every number; nothing is filed with the CRA and FINALIZED stays an app-only action. The audit
+  whitelist is workspace, year and the `replace` flag only: never GIFI amounts, notes or files.
 - Business revenue (`apex_revenue_summary`, `providers/apex/read.py`) wraps Apex's
   `GET /api/invoices/revenue` (scope `apex:invoicing.read`, capability `invoicing`): every
   client of the workspace unless `client_id` is given, invoice subtotals before GST/HST,

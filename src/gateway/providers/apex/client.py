@@ -60,6 +60,8 @@ SCOPE_MILEAGE_READ = "apex:mileage.read"
 SCOPE_MILEAGE_WRITE = "apex:mileage.write"
 SCOPE_EXPENSES_READ = "apex:expenses.read"
 SCOPE_EXPENSES_WRITE = "apex:expenses.write"
+SCOPE_TAX_READ = "apex:tax.read"
+SCOPE_TAX_WRITE = "apex:tax.write"
 
 # Capability sentinel: workspaces that hold wealth data (PERSONAL kind).
 CAP_WEALTH_WORKSPACE = "wealthWorkspace"
@@ -69,6 +71,7 @@ CAP_TRANSACTIONS = "transactionInsights"  # Personal, Business and Rental
 CAP_RENTAL_BOOKS = "rentalBooks"  # Rental workspaces only
 CAP_BUDGETS = "budgets"  # Personal workspaces
 CAP_MILEAGE = "mileage"  # Business workspaces
+CAP_CORPORATE_TAX = "corporateTaxYears"  # Business workspaces
 
 _WORKSPACE_CACHE_TTL = 60.0
 _WORKSPACE_CACHE_MAX = 1024
@@ -347,6 +350,22 @@ def apex_upload(
         raise ToolError("provider_error", f"apex request failed: {exc}") from exc
     _raise_for_apex_status(response)
     return response.json() if response.content else None
+
+
+def apex_download(
+    settings: Settings, creds: ApexCredentials, path: str
+) -> tuple[bytes, str]:
+    """GET a binary file from Apex; returns ``(bytes, content_type)``."""
+    from gateway.providers.registry import ToolError
+
+    url = f"{settings.apex_base_url.rstrip('/')}{path}"
+    headers = {"Authorization": f"Bearer {creds.token}", **creds.headers}
+    try:
+        response = httpx.get(url, headers=headers, timeout=60.0)
+    except httpx.HTTPError as exc:
+        raise ToolError("provider_error", f"apex request failed: {exc}") from exc
+    _raise_for_apex_status(response)
+    return response.content, response.headers.get("content-type", "application/octet-stream")
 
 
 class ApexUpstream:

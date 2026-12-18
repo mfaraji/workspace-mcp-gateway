@@ -134,6 +134,13 @@ _SAFE_FIELDS: dict[str, set[str]] = {
     "apex_vehicle_log_trip": {"workspace_id", "is_business"},
     "apex_vehicle_update_trip": {"workspace_id", "trip_id", "is_business"},
     "apex_vehicle_delete_trip": {"workspace_id", "trip_id"},
+    # Corporate tax: workspace, year and flags only (never amounts, GIFI figures, notes or files).
+    "apex_tax_list_years": {"workspace_id"},
+    "apex_tax_get_year": {"workspace_id", "year"},
+    "apex_tax_import_return": {"workspace_id", "year", "replace"},
+    "apex_tax_update_year": {"workspace_id", "year"},
+    "apex_tax_generate_draft": {"workspace_id", "year"},
+    "apex_tax_export_pdf": {"workspace_id", "year"},
     "apex_transactions_search": {
         "workspace_id",
         "period",
