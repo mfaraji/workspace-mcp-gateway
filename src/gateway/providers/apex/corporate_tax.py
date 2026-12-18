@@ -19,12 +19,19 @@ as free text.
 
 from __future__ import annotations
 
+import base64
+import re
+import uuid
+from datetime import date
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from gateway.config import get_settings
+from gateway.crypto.tokens import get_cipher
+from gateway.db.models import ReceiptUpload
 from gateway.providers.apex.client import (
     CAP_CORPORATE_TAX,
     SCOPE_TAX_READ,
@@ -37,9 +44,10 @@ from gateway.providers.apex.client import (
     apex_upload,
 )
 from gateway.providers.apex.expenses import decode_inline_receipt
+from gateway.providers.apex.receipt_uploads import UPLOAD_TTL, _curl, _now, purge_expired, sign
 from gateway.providers.base import CallContext, RiskLevel, ToolSpec
 from gateway.providers.registry import ToolError
-from gateway.storage.staged_files import stage, take
+from gateway.storage.staged_files import MAX_FILE_BYTES, stage, take
 
 _NOT_FILED = (
     "This produces working papers only: nothing is sent to the CRA, and a person finalizes and "
@@ -51,8 +59,34 @@ _WORKFLOW = (
     "draft's checklist items with the user (action items first), (5) export the PDF."
 )
 _IMPORT_MIMES = {"application/pdf", "image/png", "image/jpeg"}
+# Marks a ``receipt_uploads`` row as a T2 import, so the receipt tools cannot complete it.
+TAX_IMPORT_TARGET = "tax-import"
+_SHA256 = re.compile(r"^[0-9a-f]{64}$")
+_DATES_NOTE = (
+    "A fiscal year is labelled by the calendar year it ends in. Its dates default to the "
+    "workspace's fiscal year end setting (month and day; see apex_get_business_settings)."
+)
 
 YearField = Field(..., ge=2000, le=2100, description="Calendar year in which the fiscal year ends.")
+
+
+def _both_dates(start: date | None, end: date | None, year: int | None = None) -> None:
+    if (start is None) != (end is None):
+        raise ValueError("give fiscal_year_start and fiscal_year_end together")
+    if start and end:
+        if start > end:
+            raise ValueError("fiscal_year_end cannot be before fiscal_year_start")
+        if year is not None and end.year != year:
+            raise ValueError(
+                f"a fiscal year is labelled by the year it ends in; {end} is not in {year}"
+            )
+
+
+def _date_fields(start: date | None, end: date | None) -> dict[str, str]:
+    out: dict[str, str] = {}
+    if start and end:
+        out = {"fiscalYearStart": start.isoformat(), "fiscalYearEnd": end.isoformat()}
+    return out
 
 
 class ListYearsInput(BaseModel):
@@ -119,6 +153,20 @@ class ImportReturnInput(BaseModel):
             "user asked; a finalized year is never replaced."
         ),
     )
+    fiscal_year_start: date | None = Field(
+        None,
+        description=(
+            "Override the period dates printed on the return (give both). Normally leave "
+            "these out: the dates are read from the document, and a mismatch with the "
+            "workspace setting is returned as a warning."
+        ),
+    )
+    fiscal_year_end: date | None = Field(None, description="See fiscal_year_start.")
+
+    @model_validator(mode="after")
+    def _dates(self) -> ImportReturnInput:
+        _both_dates(self.fiscal_year_start, self.fiscal_year_end, self.year)
+        return self
 
 
 class TaxLine(BaseModel):
@@ -183,14 +231,34 @@ class UpdateYearInput(BaseModel):
         None, description="Carry-forwards to set (only the keys given change)."
     )
     notes: str | None = Field(None, max_length=2000)
+    fiscal_year_start: date | None = Field(
+        None,
+        description=(
+            "First day of this fiscal year (give with fiscal_year_end). Sets the dates of a "
+            "new year or re-dates a stored one, e.g. a year that runs Dec 2 to Dec 1. "
+            + _DATES_NOTE
+        ),
+    )
+    fiscal_year_end: date | None = Field(
+        None, description="Last day of this fiscal year; it must fall in `year`."
+    )
 
     @model_validator(mode="after")
     def _something_changes(self) -> UpdateYearInput:
         if all(
             v is None
-            for v in (self.lines, self.remove_codes, self.cca, self.tax_attributes, self.notes)
+            for v in (
+                self.lines,
+                self.remove_codes,
+                self.cca,
+                self.tax_attributes,
+                self.notes,
+                self.fiscal_year_start,
+                self.fiscal_year_end,
+            )
         ):
             raise ValueError("give at least one change")
+        _both_dates(self.fiscal_year_start, self.fiscal_year_end, self.year)
         return self
 
     def apex_body(self) -> dict[str, Any]:
@@ -223,6 +291,7 @@ class UpdateYearInput(BaseModel):
             )
         if "notes" in self.model_fields_set:
             body["notes"] = self.notes
+        body.update(_date_fields(self.fiscal_year_start, self.fiscal_year_end))
         return body
 
 
@@ -244,6 +313,20 @@ class GenerateDraftInput(BaseModel):
 
     workspace_id: str = Field(..., description=WORKSPACE_ID_DESC)
     year: int = YearField
+    fiscal_year_start: date | None = Field(
+        None,
+        description=(
+            "Optional: draft for these exact dates (give both) instead of the stored year's "
+            "or the workspace setting's. Transactions, expenses and invoices are read only "
+            "from this range."
+        ),
+    )
+    fiscal_year_end: date | None = Field(None, description="Last day; it must fall in `year`.")
+
+    @model_validator(mode="after")
+    def _dates(self) -> GenerateDraftInput:
+        _both_dates(self.fiscal_year_start, self.fiscal_year_end, self.year)
+        return self
 
 
 class ExportPdfInput(BaseModel):
@@ -292,6 +375,7 @@ def import_return(args: ImportReturnInput, ctx: CallContext, session: Session) -
         fields["year"] = str(args.year)
     if args.replace:
         fields["replace"] = "true"
+    fields.update(_date_fields(args.fiscal_year_start, args.fiscal_year_end))
     return apex_upload(
         get_settings(),
         _creds(ctx, args.workspace_id, SCOPE_TAX_WRITE),
@@ -319,6 +403,7 @@ def generate_draft(args: GenerateDraftInput, ctx: CallContext, session: Session)
         _creds(ctx, args.workspace_id, SCOPE_TAX_WRITE),
         "POST",
         f"/api/corporate-tax/years/{args.year}/draft",
+        json=_date_fields(args.fiscal_year_start, args.fiscal_year_end) or None,
     )
 
 
@@ -351,6 +436,112 @@ def export_pdf(args: ExportPdfInput, ctx: CallContext, session: Session) -> Any:
     }
 
 
+class CreateImportUploadInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    workspace_id: str = Field(..., description=WORKSPACE_ID_DESC)
+    fileName: str = Field(..., min_length=1, max_length=255, description="The return's file name.")
+    contentMimeType: Literal["application/pdf", "image/png", "image/jpeg"] = Field(
+        ..., description="The file's MIME type; the PUT must send the same Content-Type."
+    )
+    size_bytes: int = Field(..., ge=1, le=MAX_FILE_BYTES, description="Exact size in bytes.")
+    sha256: str = Field(
+        ...,
+        pattern=_SHA256.pattern,
+        description="Lowercase hex SHA-256 of the file (e.g. `sha256sum file`).",
+    )
+
+
+class CompleteImportUploadInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    upload_id: str = Field(
+        ..., min_length=1, max_length=64, description="upload_id from the create tool."
+    )
+    year: int | None = Field(None, ge=2000, le=2100, description="Same as apex_tax_import_return.")
+    replace: bool = Field(False, description="Same as apex_tax_import_return.")
+    fiscal_year_start: date | None = Field(None, description="Same as apex_tax_import_return.")
+    fiscal_year_end: date | None = Field(None, description="Same as apex_tax_import_return.")
+
+    @model_validator(mode="after")
+    def _dates(self) -> CompleteImportUploadInput:
+        _both_dates(self.fiscal_year_start, self.fiscal_year_end, self.year)
+        return self
+
+
+def create_import_upload(args: CreateImportUploadInput, ctx: CallContext, session: Session) -> Any:
+    settings = get_settings()
+    _creds(ctx, args.workspace_id, SCOPE_TAX_WRITE)  # the caller's workspace, with T2 support
+    purge_expired(session)
+    row = ReceiptUpload(
+        id=uuid.uuid4(),
+        user_id=ctx.user_id,
+        workspace_id=args.workspace_id,
+        expense_id=TAX_IMPORT_TARGET,
+        filename=args.fileName,
+        mime_type=args.contentMimeType,
+        size=args.size_bytes,
+        sha256=args.sha256,
+        status="pending",
+        expires_at=_now() + UPLOAD_TTL,
+    )
+    session.add(row)
+    session.flush()
+    url = f"{settings.base_url.rstrip('/')}/uploads/{row.id}?sig={sign(settings, row)}"
+    return {
+        "upload_id": str(row.id),
+        "upload_url": url,
+        "method": "PUT",
+        "headers": {"Content-Type": args.contentMimeType},
+        "expires_at": row.expires_at.isoformat(),
+        "example": _curl(url, args.contentMimeType),
+        "next": "PUT the file, then call apex_tax_complete_import_upload with the upload_id.",
+    }
+
+
+def complete_import_upload(
+    args: CompleteImportUploadInput, ctx: CallContext, session: Session
+) -> Any:
+    try:
+        upload_id = uuid.UUID(args.upload_id)
+    except ValueError:
+        raise ToolError("not_found", "upload not found or expired") from None
+    row = session.scalars(
+        select(ReceiptUpload).where(ReceiptUpload.id == upload_id).with_for_update()
+    ).first()
+    if (
+        row is None
+        or row.user_id != ctx.user_id
+        or row.expense_id != TAX_IMPORT_TARGET
+        or row.expires_at < _now()
+    ):
+        raise ToolError("not_found", "upload not found or expired")
+    if row.status != "uploaded" or row.content is None:
+        raise ToolError(
+            "invalid_input",
+            "No file has been uploaded for this upload_id yet; PUT it to upload_url first.",
+        )
+    data = base64.b64decode(get_cipher().decrypt(row.content))
+    fields: dict[str, str] = {}
+    if args.year is not None:
+        fields["year"] = str(args.year)
+    if args.replace:
+        fields["replace"] = "true"
+    fields.update(_date_fields(args.fiscal_year_start, args.fiscal_year_end))
+    result = apex_upload(
+        get_settings(),
+        _creds(ctx, row.workspace_id, SCOPE_TAX_WRITE),
+        "/api/corporate-tax/import",
+        filename=row.filename,
+        mime_type=row.mime_type,
+        data=data,
+        fields=fields,
+    )
+    session.delete(row)
+    session.flush()
+    return result
+
+
 def _update_preview(args: UpdateYearInput) -> str:
     parts: list[str] = []
     if args.lines:
@@ -365,10 +556,15 @@ def _update_preview(args: UpdateYearInput) -> str:
         )
     if "notes" in args.model_fields_set:
         parts.append("change the notes")
+    if args.fiscal_year_start and args.fiscal_year_end:
+        parts.append(
+            f"set the fiscal year to {args.fiscal_year_start.isoformat()} to "
+            f"{args.fiscal_year_end.isoformat()}"
+        )
     return (
-        f"Correct the stored {args.year} corporate tax figures in Apex: {'; '.join(parts)}? "
-        "Editing a generated draft's figures makes it a manual year that regenerating will not "
-        "overwrite."
+        f"Correct the stored {args.year} corporate tax figures in Apex, or create the year as a "
+        f"manual year if none is stored: {'; '.join(parts)}? Editing a generated draft's "
+        "figures makes it a manual year that regenerating will not overwrite."
     )
 
 
@@ -384,9 +580,10 @@ def register(registry) -> None:
             risk=RiskLevel.READ,
             description=(
                 "List the corporate tax (T2) fiscal years stored in an incorporated Business "
-                "workspace: year, status (DRAFT/FINALIZED), source (IMPORTED from a filed "
-                "return, GENERATED draft, or MANUAL), revenue, expenses and net income before "
-                "tax. Start here to see which years exist. " + _WORKFLOW
+                "workspace: year, fiscalYearStart and fiscalYearEnd, status (DRAFT/FINALIZED), "
+                "source (IMPORTED from a filed return, GENERATED draft, or MANUAL), revenue, "
+                "expenses and net income before tax. Start here to see which years exist. "
+                + _WORKFLOW
             ),
             input_model=ListYearsInput,
             handler=list_years,
@@ -398,7 +595,8 @@ def register(registry) -> None:
             name="apex_tax_get_year",
             risk=RiskLevel.READ,
             description=(
-                "One stored fiscal year's T2 working papers: income statement and balance sheet "
+                "One stored fiscal year's T2 working papers: fiscalYearStart and fiscalYearEnd, "
+                "income statement and balance sheet "
                 "as GIFI lines with prior-year comparatives (Schedules 125 and 100), Schedule 8 "
                 "(CCA by class), Schedule 1 (net income for tax), the estimated federal and "
                 "Ontario tax and due dates, carry-forwards, tie-out checks and the draft's "
@@ -423,8 +621,11 @@ def register(registry) -> None:
                 "returns tieOuts (balance sheet balances, retained earnings roll forward). If "
                 "a tie-out fails, compare with the document and fix it with apex_tax_update_year. "
                 "Send the file as a file_ref from an email attachment or Drive download (best) "
-                "or inline base64. A year that already holds imported or manual figures is "
-                "refused unless replace=true, which you set only when the user asked. " + _NOT_FILED
+                "or inline base64; a file over the inline limit from any other source goes "
+                "through apex_tax_create_import_upload. The fiscal year dates are read from the "
+                "document and a mismatch with the workspace setting comes back as a warning. A "
+                "year that already holds imported or manual figures is refused unless "
+                "replace=true, which you set only when the user asked. " + _NOT_FILED
             ),
             input_model=ImportReturnInput,
             handler=import_return,
@@ -433,14 +634,60 @@ def register(registry) -> None:
     )
     registry.add(
         ToolSpec(
+            name="apex_tax_create_import_upload",
+            risk=RiskLevel.MUTATING,
+            requires_confirmation=False,
+            description=(
+                "Step 1 of importing a large filed return (PDF/image up to 10 MB) without "
+                "sending base64, for any file that is over the inline limit and did not come "
+                "from an email or Drive download. Give the file name, MIME type, exact size in "
+                "bytes and sha256. Returns upload_url: PUT the raw file bytes to it from a "
+                "shell within 15 minutes (single use; the Content-Type must match), e.g. "
+                "`curl -sS -X PUT -H 'Content-Type: application/pdf' --data-binary "
+                "@return.pdf '<upload_url>'`. Then call apex_tax_complete_import_upload with "
+                "the upload_id. A wrong size, type or hash is refused and the URL is spent. "
+                + _NOT_FILED
+            ),
+            input_model=CreateImportUploadInput,
+            handler=create_import_upload,
+            **common,
+        )
+    )
+    registry.add(
+        ToolSpec(
+            name="apex_tax_complete_import_upload",
+            risk=RiskLevel.MUTATING,
+            requires_confirmation=False,
+            description=(
+                "Step 2: after PUTting the file to the upload_url from "
+                "apex_tax_create_import_upload, import it. Same result, rules and options "
+                "(year, replace, fiscal year dates) as apex_tax_import_return: tieOuts and "
+                "warnings come back, and imported or manual figures are refused unless "
+                "replace=true. " + _NOT_FILED
+            ),
+            input_model=CompleteImportUploadInput,
+            handler=complete_import_upload,
+            **common,
+        )
+    )
+    registry.add(
+        ToolSpec(
             name="apex_tax_update_year",
             risk=RiskLevel.MUTATING,
             description=(
-                "Correct a stored fiscal year after an import or draft: set or remove GIFI "
-                "lines by code, replace Schedule 8, or set carry-forwards such as instalments "
-                "paid, dividends paid, losses available and associated corporations. Only what "
-                "you pass changes; a finalized year is refused. Use it to fix a failed tie-out "
-                "or to give the draft facts it asked for in its checklist. " + _NOT_FILED
+                "Correct a stored fiscal year after an import or draft, or create it when none "
+                "is stored (a MANUAL year, so a filed return can be entered without a PDF): set "
+                "or remove GIFI lines by code, replace Schedule 8, set carry-forwards such as "
+                "instalments paid, dividends paid, losses available and associated corporations, "
+                "or set the year's dates (fiscal_year_start and fiscal_year_end). Only what you "
+                "pass changes; a finalized year is refused. Enter total and subtotal lines "
+                "(8299, 9368, 2599, 3499, 3620, 3640 ...) as printed: they are kept as reported "
+                "figures and checked against the detail lines, never added into any sum. Use it "
+                "to fix a failed tie-out or to give the draft facts it asked for in its "
+                "checklist; the checklist and tie-outs are recomputed after every update. "
+                + _DATES_NOTE
+                + " "
+                + _NOT_FILED
             ),
             input_model=UpdateYearInput,
             handler=update_year,
@@ -460,8 +707,10 @@ def register(registry) -> None:
                 "capital cost allowance continuing from last year's closing UCC, a balance "
                 "sheet at year-end, Schedule 1, the tax estimate and a checklist of what is "
                 "missing (uncategorized or unreceipted expenses, no prior year, unbalanced "
-                "balance sheet, owner pay). It saves a DRAFT year and returns it. It replaces "
-                "only an earlier generated draft, never imported, manual or finalized figures. "
+                "balance sheet, owner pay). Data is read only from the fiscal year's date "
+                "range. It saves a DRAFT year and returns it. It replaces only an earlier "
+                "generated draft, never imported, manual (including a draft that was edited) "
+                "or finalized figures. " + _DATES_NOTE + " "
                 "Import last year first for opening balances. Walk the user through the "
                 "checklist. " + _NOT_FILED
             ),

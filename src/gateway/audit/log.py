@@ -135,12 +135,35 @@ _SAFE_FIELDS: dict[str, set[str]] = {
     "apex_vehicle_update_trip": {"workspace_id", "trip_id", "is_business"},
     "apex_vehicle_delete_trip": {"workspace_id", "trip_id"},
     # Corporate tax: workspace, year and flags only (never amounts, GIFI figures, notes or files).
+    # Business settings: the workspace only (the response holds no identifiers either).
+    "apex_get_business_settings": {"workspace_id"},
     "apex_tax_list_years": {"workspace_id"},
     "apex_tax_get_year": {"workspace_id", "year"},
-    "apex_tax_import_return": {"workspace_id", "year", "replace"},
-    "apex_tax_update_year": {"workspace_id", "year"},
-    "apex_tax_generate_draft": {"workspace_id", "year"},
+    "apex_tax_import_return": {
+        "workspace_id",
+        "year",
+        "replace",
+        "fiscal_year_start",
+        "fiscal_year_end",
+    },
+    "apex_tax_update_year": {"workspace_id", "year", "fiscal_year_start", "fiscal_year_end"},
+    "apex_tax_generate_draft": {"workspace_id", "year", "fiscal_year_start", "fiscal_year_end"},
+    "apex_tax_create_import_upload": {"workspace_id"},
+    "apex_tax_complete_import_upload": {
+        "upload_id",
+        "year",
+        "replace",
+        "fiscal_year_start",
+        "fiscal_year_end",
+    },
     "apex_tax_export_pdf": {"workspace_id", "year"},
+    # GST/HST returns: workspace, period dates and the replace flag only (no figures or files).
+    "apex_gst_list_periods": {"workspace_id"},
+    "apex_gst_get_period": {"workspace_id", "period_end"},
+    "apex_gst_import_return": {"workspace_id", "period_end", "replace"},
+    "apex_gst_update_period": {"workspace_id", "period_end"},
+    "apex_gst_generate_draft": {"workspace_id", "period_start", "period_end"},
+    "apex_gst_export_pdf": {"workspace_id", "period_end"},
     "apex_transactions_search": {
         "workspace_id",
         "period",

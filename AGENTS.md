@@ -215,6 +215,29 @@ with Open WebUI's native tool-server UI:
   staged as a `file_ref`, never returned to the model). Apex does the reading, the accounting and
   every number; nothing is filed with the CRA and FINALIZED stays an app-only action. The audit
   whitelist is workspace, year and the `replace` flag only: never GIFI amounts, notes or files.
+- GST/HST returns (`apex_gst_*`, `providers/apex/gst_return.py`, capability `gstReturns`, incorporated
+  BUSINESS workspaces) wrap Apex's `/api/gst-returns` REST API (scopes `apex:gst.read|write`): `list_periods`,
+  `get_period`, `import_return` (a filed GST34 return or notice of assessment; LOW), `update_period` (MEDIUM;
+  GST34 lines 101-115, instalments, notes, payment date), `generate_draft` (LOW; invoices and ITCs for the
+  period, regular or quick method, zero-rated foreign invoices; replaces only an earlier GENERATED draft) and
+  `export_pdf` (READ; staged `file_ref`). Same DRAFT/FINALIZED and IMPORTED/GENERATED/MANUAL model as the T2
+  tools; FINALIZED is set only by an Apex GraphQL mutation, never a tool, and a finalized period is never
+  replaced. Figures only: no business number or account number is stored, returned or audited (the audit
+  whitelist is workspace, period dates and `replace`). A paid period with a balance owing is synced into
+  Apex's `GstRemittance`. Apex does every calculation and tie-out; every description says the output is
+  working papers, nothing is sent to the CRA and a person files the return.
+- T2 fiscal years (`apex_tax_*`) are dated by the workspace's fiscal year end as month + day (year labelled
+  by the calendar year it ends in; `fiscal_year_start/end` on update, generate_draft and import override
+  it, and a mismatch is flagged, never changed silently). GIFI total/subtotal lines are stored as reported
+  figures and used only as tie-out checks, never summed. `apex_tax_update_year` creates a MANUAL year when
+  none exists; a generated draft edited by hand becomes MANUAL and is never regenerated over. Large returns
+  use `apex_tax_create_import_upload` -> signed `PUT /uploads/<id>` -> `apex_tax_complete_import_upload`
+  (same `receipt_uploads` table, `expense_id = "tax-import"`; each completion tool refuses the other's rows).
+- `apex_get_business_settings` (`providers/apex/business_settings.py`, READ, capability `businessSettings`,
+  BUSINESS and RENTAL; Personal is refused) wraps `GET /api/business-settings` (scope `apex:settings.read`):
+  names, kind, fiscal year end and current range, GST/HST registration, frequency, method and current
+  period, home-office %. Unset fields are null. Apex never selects the business number, GST/HST, payroll
+  or other CRA program account numbers or bank details, so they cannot be returned.
 - Business revenue (`apex_revenue_summary`, `providers/apex/read.py`) wraps Apex's
   `GET /api/invoices/revenue` (scope `apex:invoicing.read`, capability `invoicing`): every
   client of the workspace unless `client_id` is given, invoice subtotals before GST/HST,

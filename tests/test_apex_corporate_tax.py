@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import base64
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 import pytest
 from pydantic import ValidationError
@@ -225,3 +225,105 @@ def test_audit_records_workspace_year_and_flag_only():
         {"workspace_id": "w1", "year": 2025, "lines": [{"code": 8810, "amount": 9}], "notes": "x"},
     )
     assert "amount" not in update and "notes" not in update and "8810" not in update
+
+
+# --- fiscal year dates, create-by-update, the import upload route ----------------------------
+
+
+def test_update_creates_or_redates_a_year_with_its_dates(sent):
+    args = tax.UpdateYearInput(
+        workspace_id="w1",
+        year=2025,
+        lines=[{"code": 8000, "amount": 100000}, {"code": 8299, "amount": 100000}],
+        fiscal_year_start=date(2024, 12, 2),
+        fiscal_year_end=date(2025, 12, 1),
+    )
+    tax.update_year(args, _ctx(), None)
+    (call,) = sent
+    assert call["method"] == "PATCH" and call["path"] == "/api/corporate-tax/years/2025"
+    assert call["json"]["fiscalYearStart"] == "2024-12-02"
+    assert call["json"]["fiscalYearEnd"] == "2025-12-01"
+    # totals go through as reported lines, like any other line
+    assert {"code": 8299, "amount": 100000} in call["json"]["lines"]
+
+
+def test_dates_alone_are_a_valid_update_and_must_come_as_a_pair_in_the_right_year():
+    tax.UpdateYearInput(
+        workspace_id="w",
+        year=2025,
+        fiscal_year_start=date(2024, 12, 2),
+        fiscal_year_end=date(2025, 12, 1),
+    )
+    with pytest.raises(ValidationError):
+        tax.UpdateYearInput(workspace_id="w", year=2025, fiscal_year_end=date(2025, 12, 1))
+    with pytest.raises(ValidationError):  # the end must fall in the labelled year
+        tax.UpdateYearInput(
+            workspace_id="w",
+            year=2025,
+            fiscal_year_start=date(2025, 12, 2),
+            fiscal_year_end=date(2026, 12, 1),
+        )
+    with pytest.raises(ValidationError):
+        tax.UpdateYearInput(
+            workspace_id="w",
+            year=2025,
+            fiscal_year_start=date(2025, 12, 2),
+            fiscal_year_end=date(2025, 1, 1),
+        )
+
+
+def test_generate_draft_sends_the_dates_only_when_given(sent):
+    tax.generate_draft(tax.GenerateDraftInput(workspace_id="w1", year=2025), _ctx(), None)
+    assert sent[0]["json"] is None
+    tax.generate_draft(
+        tax.GenerateDraftInput(
+            workspace_id="w1",
+            year=2025,
+            fiscal_year_start=date(2024, 12, 2),
+            fiscal_year_end=date(2025, 12, 1),
+        ),
+        _ctx(),
+        None,
+    )
+    assert sent[1]["json"] == {"fiscalYearStart": "2024-12-02", "fiscalYearEnd": "2025-12-01"}
+
+
+def test_import_can_override_the_printed_dates(sent):
+    args = tax.ImportReturnInput(
+        workspace_id="w1",
+        document={
+            "contentMimeType": "application/pdf",
+            "base64Content": base64.b64encode(PDF).decode(),
+        },
+        fiscal_year_start=date(2024, 12, 2),
+        fiscal_year_end=date(2025, 12, 1),
+    )
+    tax.import_return(args, _ctx(), None)
+    assert sent[0]["fields"] == {"fiscalYearStart": "2024-12-02", "fiscalYearEnd": "2025-12-01"}
+
+
+def test_new_tools_are_registered_and_describe_totals_dates_and_create():
+    specs = _specs()
+    update = specs["apex_tax_update_year"].description
+    assert "create it when none is stored" in update and "never added into any sum" in update
+    assert "recomputed after every update" in update
+    for name in ("apex_tax_create_import_upload", "apex_tax_complete_import_upload"):
+        assert specs[name].default_tier is RiskTier.LOW
+        assert specs[name].required_capability == "corporateTaxYears"
+        assert "nothing is sent to the CRA" in specs[name].description
+    assert "fiscalYearStart" in specs["apex_tax_get_year"].description
+    assert "fiscalYearStart" in specs["apex_tax_list_years"].description
+
+
+def test_audit_keeps_dates_but_not_amounts():
+    out = summarize_input(
+        "apex_tax_update_year",
+        {
+            "workspace_id": "w1",
+            "year": 2025,
+            "fiscal_year_start": "2024-12-02",
+            "fiscal_year_end": "2025-12-01",
+            "lines": [{"code": 8299, "amount": 5}],
+        },
+    )
+    assert "2024-12-02" in out and "2025-12-01" in out and "8299" not in out and "amount" not in out

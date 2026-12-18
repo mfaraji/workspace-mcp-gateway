@@ -144,7 +144,12 @@ def complete_upload(args: CompleteReceiptUploadInput, ctx: CallContext, session:
     row = session.scalars(
         select(ReceiptUpload).where(ReceiptUpload.id == upload_id).with_for_update()
     ).first()
-    if row is None or row.user_id != ctx.user_id or row.expires_at < _now():
+    if (
+        row is None
+        or row.user_id != ctx.user_id
+        or row.expires_at < _now()
+        or row.expense_id == "tax-import"  # belongs to apex_tax_complete_import_upload
+    ):
         raise ToolError("not_found", "upload not found or expired")
     if row.status != "uploaded" or row.content is None:
         raise ToolError(

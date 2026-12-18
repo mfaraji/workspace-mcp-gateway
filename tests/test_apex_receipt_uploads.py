@@ -104,7 +104,7 @@ def env(monkeypatch):
     monkeypatch.setattr(receipt_uploads, "purge_expired", lambda session: None)
     app = FastAPI()
     app.include_router(uploads_api.router)
-    return SimpleNamespace(db=db, uploaded=uploaded, client=TestClient(app))
+    return SimpleNamespace(db=db, uploaded=uploaded, client=TestClient(app), cipher=cipher)
 
 
 def _ctx(user_id=None) -> CallContext:
@@ -267,3 +267,77 @@ def test_duplicate_receipt_surfaces_apex_error(env, monkeypatch):
             receipt_uploads.CompleteReceiptUploadInput(upload_id=out["upload_id"]), ctx, env.db
         )
     assert e.value.error_code == "duplicate"
+
+
+# --- the same route for a filed T2 return (apex_tax_create/complete_import_upload) ---------
+
+
+def test_tax_import_upload_round_trip(env, monkeypatch):
+    from gateway.providers.apex import corporate_tax as tax
+
+    sent: list[dict] = []
+    monkeypatch.setattr(tax, "get_settings", _settings)
+    monkeypatch.setattr(tax, "get_cipher", lambda: env.cipher)
+    monkeypatch.setattr(tax, "purge_expired", lambda session: None)
+    monkeypatch.setattr(
+        tax,
+        "apex_credentials",
+        lambda settings, ctx, *, scopes, workspace_id, capability: apex_client.ApexCredentials(
+            "tok"
+        ),
+    )
+
+    def fake_upload(settings, creds, path, **kwargs):
+        sent.append({"path": path, **kwargs})
+        return {"imported": {"year": 2025}}
+
+    monkeypatch.setattr(tax, "apex_upload", fake_upload)
+    ctx = _ctx()
+    out = tax.create_import_upload(
+        tax.CreateImportUploadInput(
+            workspace_id="w1",
+            fileName="t2.pdf",
+            contentMimeType="application/pdf",
+            size_bytes=len(PDF),
+            sha256=SHA,
+        ),
+        ctx,
+        env.db,
+    )
+    assert env.db.row.expense_id == tax.TAX_IMPORT_TARGET
+    put = env.client.put(_path(out), content=PDF, headers={"Content-Type": "application/pdf"})
+    assert put.status_code == 200
+
+    # The receipt tool cannot complete a tax import upload.
+    with pytest.raises(ToolError):
+        receipt_uploads.complete_upload(
+            receipt_uploads.CompleteReceiptUploadInput(upload_id=out["upload_id"]), ctx, env.db
+        )
+    result = tax.complete_import_upload(
+        tax.CompleteImportUploadInput(upload_id=out["upload_id"], year=2025, replace=True),
+        ctx,
+        env.db,
+    )
+    assert result == {"imported": {"year": 2025}}
+    assert sent == [
+        {
+            "path": "/api/corporate-tax/import",
+            "filename": "t2.pdf",
+            "mime_type": "application/pdf",
+            "data": PDF,
+            "fields": {"year": "2025", "replace": "true"},
+        }
+    ]
+    assert env.db.row is None  # single use
+
+
+def test_tax_import_upload_is_owner_only_and_a_receipt_row_is_not_a_tax_import(env, monkeypatch):
+    from gateway.providers.apex import corporate_tax as tax
+
+    ctx = _ctx()
+    out = _create(env, ctx)  # a receipt upload
+    env.client.put(_path(out), content=PDF, headers={"Content-Type": "application/pdf"})
+    with pytest.raises(ToolError):
+        tax.complete_import_upload(
+            tax.CompleteImportUploadInput(upload_id=out["upload_id"]), ctx, env.db
+        )

@@ -62,6 +62,9 @@ SCOPE_EXPENSES_READ = "apex:expenses.read"
 SCOPE_EXPENSES_WRITE = "apex:expenses.write"
 SCOPE_TAX_READ = "apex:tax.read"
 SCOPE_TAX_WRITE = "apex:tax.write"
+SCOPE_GST_READ = "apex:gst.read"
+SCOPE_GST_WRITE = "apex:gst.write"
+SCOPE_SETTINGS_READ = "apex:settings.read"
 
 # Capability sentinel: workspaces that hold wealth data (PERSONAL kind).
 CAP_WEALTH_WORKSPACE = "wealthWorkspace"
@@ -72,6 +75,8 @@ CAP_RENTAL_BOOKS = "rentalBooks"  # Rental workspaces only
 CAP_BUDGETS = "budgets"  # Personal workspaces
 CAP_MILEAGE = "mileage"  # Business workspaces
 CAP_CORPORATE_TAX = "corporateTaxYears"  # Business workspaces
+CAP_GST_RETURNS = "gstReturns"  # Business workspaces
+CAP_BUSINESS_SETTINGS = "businessSettings"  # Business and Rental workspaces
 
 _WORKSPACE_CACHE_TTL = 60.0
 _WORKSPACE_CACHE_MAX = 1024
