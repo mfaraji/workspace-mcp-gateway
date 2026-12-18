@@ -172,8 +172,15 @@ class ImportReturnInput(BaseModel):
 class TaxLine(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    code: int = Field(..., ge=1000, le=9999, description="GIFI code.")
-    description: str | None = Field(None, max_length=200)
+    code: int = Field(..., ge=1000, le=9999, description="GIFI code, as printed on the return.")
+    description: str | None = Field(
+        None,
+        max_length=200,
+        description=(
+            "Leave out: Apex fills in the official CRA description (RC4088) for the code and "
+            "always shows it. Only a code the CRA list does not have keeps the text given here."
+        ),
+    )
     amount: float | None = Field(None, description="This year's amount (null clears it).")
     prior_amount: float | None = Field(None, description="Prior-year comparative amount.")
 
