@@ -153,6 +153,30 @@ def test_update_sends_only_what_was_set(sent):
     assert sent.credentials[0]["scopes"] == ["apex:tax.write"]
 
 
+def test_update_carries_the_tax_figures_printed_on_a_filed_return(sent):
+    """Reported tax stays separate from Apex's calculation, and a refund keeps its sign."""
+    args = tax.UpdateYearInput(
+        workspace_id="w1",
+        year=2024,
+        tax_attributes={
+            "taxableIncome": 79000,
+            "federalTaxPayable": 7000,
+            "provincialTaxPayable": 2638,
+            "totalTaxPayable": 9638,
+            "balanceOwing": -12,
+        },
+    )
+    tax.update_year(args, _ctx(), None)
+    (call,) = sent
+    assert call["json"]["taxAttributes"] == {
+        "taxableIncome": 79000,
+        "federalTaxPayable": 7000,
+        "provincialTaxPayable": 2638,
+        "totalTaxPayable": 9638,
+        "balanceOwing": -12,
+    }
+
+
 def test_update_validates():
     with pytest.raises(ValidationError):
         tax.UpdateYearInput(workspace_id="w", year=2025)

@@ -215,6 +215,10 @@ class TaxAttributes(BaseModel):
     hasAssociatedCorporations: bool | None = None
     paidUpCapital: float | None = Field(None, ge=0)
     taxableIncome: float | None = None
+    federalTaxPayable: float | None = Field(None, description="As printed on the filed return.")
+    provincialTaxPayable: float | None = Field(None, description="As printed on the filed return.")
+    totalTaxPayable: float | None = Field(None, description="As printed on the filed return.")
+    balanceOwing: float | None = Field(None, description="As printed; negative is a refund.")
     grip: float | None = None
     rdtoh: float | None = None
     cda: float | None = None
