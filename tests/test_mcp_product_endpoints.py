@@ -133,6 +133,8 @@ def test_apex_filter_registers_expected_apex_tools():
         "apex_tax_list_years",
         "apex_tax_get_year",
         "apex_tax_get_line_detail",
+        "apex_list_category_gifi",
+        "apex_set_category_gifi",
         "apex_tax_preview_draft",
         "apex_tax_import_return",
         "apex_tax_update_year",

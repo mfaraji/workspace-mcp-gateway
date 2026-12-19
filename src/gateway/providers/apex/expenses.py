@@ -373,9 +373,10 @@ def register(registry) -> None:
             description=(
                 "List the user's Apex expense categories (id, name, parent). Business categories "
                 "also carry `gifi`: the corporate tax (GIFI) line the category is reported on "
-                "(code, description) and whether that mapping is explicit; explicit=false means "
-                "the category has no mapping of its own and falls into Other expenses, so say so "
-                "when it matters for a T2."
+                "(code, description) as Apex maps it by default and whether that mapping is "
+                "explicit; explicit=false means the category has no mapping of its own and falls "
+                "into Other expenses, so say so when it matters for a T2. A business can choose "
+                "its own line: apex_list_category_gifi shows what applies to a business."
             ),
             input_model=ListExpenseCategoriesInput,
             handler=list_categories,

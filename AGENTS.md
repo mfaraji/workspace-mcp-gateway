@@ -223,10 +223,17 @@ with Open WebUI's native tool-server UI:
   never replaced when bookkeeping changes, and a year recorded as filed externally or assessed is
   refused (amendments are started in the Apex app, never by a tool). `apex_tax_get_line_detail`
   (READ) lists the records behind one computed amount; `apex_tax_preview_draft` (READ) shows what
-  generating would store, line by line. `apex_tax_get_year` takes `compare_with_bookkeeping` for a
-  filed return (off by default: missing bookkeeping for a filed year is a coverage note, not an
-  error). `apex_list_expense_categories` adds `gifi` (code, description, explicit) to business
-  categories. The tax assumptions (CCPC, province, business limit, prior-year AAII/taxable capital,
+  generating would store, line by line. `apex_tax_get_year` takes `compare_with_bookkeeping`, left
+  unset so Apex decides: a draft or manual year being prepared always carries computed amounts, a
+  filed return is shown as reported (missing bookkeeping for a filed year is a coverage note, not
+  an error); true/false force it. Expense categories map to GIFI lines per workspace
+  (`apex_list_category_gifi` READ, `apex_set_category_gifi` MEDIUM with a preview; a null code goes
+  back to Apex's built-in mapping; only expense lines or capital cost lines such as 1774 are
+  accepted, and a capital category such as Capital Equipment is a Schedule 8 addition and balance
+  sheet cost, never an expense). Changing a mapping rewrites no stored year: the draft keeps its
+  claimed amounts until `apex_tax_generate_draft` refreshes it. `apex_list_expense_categories` adds
+  `gifi` (code, description, explicit) to business categories: Apex's built-in line, not a
+  workspace's own choice. The tax assumptions (CCPC, province, business limit, prior-year AAII/taxable capital,
   income class overrides, capital contributions, shareholder loan, GST/HST payable) are
   `tax_attributes`; Apex never assumes silently. Audit adds only `compare_with_bookkeeping` and the
   line `code`.

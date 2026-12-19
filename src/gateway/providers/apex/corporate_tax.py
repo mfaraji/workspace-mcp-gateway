@@ -72,7 +72,13 @@ _COMPUTED_VS_CLAIMED = (
     "reported; `amount` is the same figure), variance (claimed minus computed), source "
     "(COMPUTED, MANUAL or IMPORTED), override_reason and expense_count. An imported filed return "
     "is shown as reported; missing bookkeeping for it is a coverage note, not an error. Ask "
-    "apex_tax_get_line_detail for the records behind a computed amount."
+    "apex_tax_get_line_detail for the records behind a computed amount, grouped by category "
+    "(use it on Other expenses, 9270, to see which categories end up there). A draft being "
+    "prepared always carries computed amounts; they are read from bookkeeping every time and "
+    "never stored. Expenses go to the GIFI line their category is mapped to "
+    "(apex_list_category_gifi; apex_set_category_gifi changes it); a category in a capital "
+    "line (such as Capital Equipment) is not expensed but added to Schedule 8 and the balance "
+    "sheet."
 )
 _IMPORT_MIMES = {"application/pdf", "image/png", "image/jpeg"}
 # Marks a ``receipt_uploads`` row as a T2 import, so the receipt tools cannot complete it.
@@ -116,12 +122,14 @@ class GetYearInput(BaseModel):
 
     workspace_id: str = Field(..., description=WORKSPACE_ID_DESC)
     year: int = YearField
-    compare_with_bookkeeping: bool = Field(
-        False,
+    compare_with_bookkeeping: bool | None = Field(
+        None,
         description=(
-            "For a year imported from a filed return: also return the amounts Apex would "
-            "compute from bookkeeping next to the reported ones. Off by default, because a "
-            "filed return is shown as reported and missing bookkeeping is not an error."
+            "Whether to return the amounts Apex computes from bookkeeping next to the claimed "
+            "ones. Leave it out to let Apex decide: a draft or manual year being prepared "
+            "always carries computed amounts (and a variance wherever the claim differs), a "
+            "year imported from a filed return is shown as reported because missing "
+            "bookkeeping is not an error. true forces the comparison, false turns it off."
         ),
     )
 
@@ -486,6 +494,37 @@ class ExportPdfInput(BaseModel):
     year: int = YearField
 
 
+class ListCategoryGifiInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    workspace_id: str = Field(..., description=WORKSPACE_ID_DESC)
+
+
+class SetCategoryGifiInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    workspace_id: str = Field(..., description=WORKSPACE_ID_DESC)
+    category_id: str = Field(
+        ...,
+        min_length=1,
+        max_length=64,
+        description="The business expense category's id, from apex_list_category_gifi.",
+    )
+    gifi_code: int | None = Field(
+        ...,
+        ge=1000,
+        le=9999,
+        description=(
+            "The GIFI line to report this category's expenses on: an expense line (8300 to "
+            "9367, for example 9110 Sub-contracts) or a capital property cost line (for example "
+            "1774 Computer equipment/software), whose purchases go to Schedule 8 instead of "
+            "being expensed. null removes this business's choice and goes back to Apex's "
+            "built-in line. Totals, revenue and balance sheet lines other than capital property "
+            "are refused."
+        ),
+    )
+
+
 def _creds(ctx: CallContext, workspace_id: str, scope: str):
     return apex_credentials(
         get_settings(), ctx, scopes=[scope], workspace_id=workspace_id, capability=CAP_CORPORATE_TAX
@@ -507,7 +546,33 @@ def get_year(args: GetYearInput, ctx: CallContext, session: Session) -> Any:
         _creds(ctx, args.workspace_id, SCOPE_TAX_READ),
         "GET",
         f"/api/corporate-tax/years/{args.year}",
-        params={"compare": "true"} if args.compare_with_bookkeeping else None,
+        params=(
+            None
+            if args.compare_with_bookkeeping is None
+            else {"compare": "true" if args.compare_with_bookkeeping else "false"}
+        ),
+    )
+
+
+def list_category_gifi(args: ListCategoryGifiInput, ctx: CallContext, session: Session) -> Any:
+    return apex_call(
+        get_settings(),
+        _creds(ctx, args.workspace_id, SCOPE_TAX_READ),
+        "GET",
+        "/api/corporate-tax/category-gifi",
+    )
+
+
+def set_category_gifi(args: SetCategoryGifiInput, ctx: CallContext, session: Session) -> Any:
+    # A path segment from the model: never let it carry a slash or a query.
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", args.category_id):
+        raise ToolError("invalid_input", "category_id must be an id from apex_list_category_gifi")
+    return apex_call(
+        get_settings(),
+        _creds(ctx, args.workspace_id, SCOPE_TAX_WRITE),
+        "PUT",
+        f"/api/corporate-tax/category-gifi/{args.category_id}",
+        json={"gifiCode": args.gifi_code},
     )
 
 
@@ -712,6 +777,19 @@ def complete_import_upload(
     return result
 
 
+def _set_category_gifi_preview(args: SetCategoryGifiInput) -> str:
+    if args.gifi_code is None:
+        what = "go back to Apex's built-in line"
+    else:
+        what = f"be reported on GIFI line {args.gifi_code}"
+    return (
+        f"Make business expense category {args.category_id} {what} in this business's corporate "
+        "tax figures? Every expense in the category moves with it the next time amounts are "
+        "computed or a draft is generated; a draft already prepared keeps its claimed amounts "
+        "until it is refreshed. Nothing is filed with the CRA."
+    )
+
+
 def _update_preview(args: UpdateYearInput) -> str:
     parts: list[str] = []
     if args.lines:
@@ -882,6 +960,46 @@ def register(registry) -> None:
             ),
             input_model=CompleteImportUploadInput,
             handler=complete_import_upload,
+            **common,
+        )
+    )
+    registry.add(
+        ToolSpec(
+            name="apex_list_category_gifi",
+            risk=RiskLevel.READ,
+            description=(
+                "The business expense categories and the GIFI (T2 Schedule 125) line each one "
+                "goes to in this business: category id, name, gifi_code and description, source "
+                "(CUSTOM = chosen for this business, BUILT_IN = Apex's mapping, UNMAPPED = falls "
+                "to Other expenses, 9270), capital (true when purchases are claimed through "
+                "Schedule 8 instead of expensed) with its CCA class, and the built-in code. Use "
+                "it to answer 'why is this on Other expenses' and to find the category_id for "
+                "apex_set_category_gifi. " + _NOT_FILED
+            ),
+            input_model=ListCategoryGifiInput,
+            handler=list_category_gifi,
+            **common,
+        )
+    )
+    registry.add(
+        ToolSpec(
+            name="apex_set_category_gifi",
+            risk=RiskLevel.MUTATING,
+            description=(
+                "Choose the GIFI line a business expense category is reported on in this "
+                "business's corporate tax figures (for example Contractor / Subcontractor "
+                "Payments on 9110 Sub-contracts), or go back to Apex's built-in line with "
+                "gifi_code null. A capital property line such as 1774 makes the category's "
+                "purchases Schedule 8 additions, not expenses. Only expense lines and capital "
+                "cost lines are accepted. It changes how bookkeeping is mapped from now on; "
+                "stored years are not rewritten, so a prepared draft keeps its claimed amounts "
+                "until apex_tax_generate_draft refreshes it (apex_tax_preview_draft shows the "
+                "effect first). Returns the category before and after. Ask the user to confirm "
+                "the category and the line. " + _NOT_FILED
+            ),
+            input_model=SetCategoryGifiInput,
+            handler=set_category_gifi,
+            preview_builder=_set_category_gifi_preview,
             **common,
         )
     )

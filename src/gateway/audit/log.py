@@ -140,6 +140,9 @@ _SAFE_FIELDS: dict[str, set[str]] = {
     "apex_tax_list_years": {"workspace_id"},
     "apex_tax_get_year": {"workspace_id", "year", "compare_with_bookkeeping"},
     "apex_tax_get_line_detail": {"workspace_id", "year", "code"},
+    # Category mapping: ids and the line code only (never names, amounts or expenses).
+    "apex_list_category_gifi": {"workspace_id"},
+    "apex_set_category_gifi": {"workspace_id", "category_id", "gifi_code"},
     "apex_tax_preview_draft": {"workspace_id", "year", "fiscal_year_start", "fiscal_year_end"},
     "apex_tax_import_return": {
         "workspace_id",

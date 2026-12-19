@@ -30,7 +30,9 @@ def sent(monkeypatch):
     calls.credentials = creds
 
     def fake_call(settings, c, method, path, params=None, json=None):
-        calls.append({"kind": "call", "method": method, "path": path, "json": json})
+        calls.append(
+            {"kind": "call", "method": method, "path": path, "json": json, "params": params}
+        )
         return {"ok": True}
 
     def fake_upload(settings, c, path, **kwargs):
@@ -356,13 +358,17 @@ def test_audit_keeps_dates_but_not_amounts():
 # --- computed vs claimed, line detail, preview ----------------------------------------------
 
 
-def test_get_year_can_ask_for_the_bookkeeping_comparison(sent):
+def test_get_year_leaves_the_comparison_to_apex_unless_told(sent):
+    """Unset sends nothing, so Apex compares a draft by default; true/false force it."""
     tax.get_year(tax.GetYearInput(workspace_id="w1", year=2025), _ctx(), None)
     tax.get_year(
         tax.GetYearInput(workspace_id="w1", year=2025, compare_with_bookkeeping=True), _ctx(), None
     )
-    assert "params" not in sent[0]  # fake_call does not record params: only the path matters here
-    assert [c["path"] for c in sent] == ["/api/corporate-tax/years/2025"] * 2
+    tax.get_year(
+        tax.GetYearInput(workspace_id="w1", year=2025, compare_with_bookkeeping=False), _ctx(), None
+    )
+    assert [c["params"] for c in sent] == [None, {"compare": "true"}, {"compare": "false"}]
+    assert [c["path"] for c in sent] == ["/api/corporate-tax/years/2025"] * 3
 
 
 def test_line_detail_is_a_read_on_the_line_route(sent):
@@ -514,3 +520,87 @@ def test_audit_never_records_figures_reasons_or_codes_beyond_the_whitelist():
         "apex_tax_get_line_detail", {"workspace_id": "w1", "year": 2025, "code": 8523}
     )
     assert sorted(detail.split(", ")) == ["code=8523", "workspace_id='w1'", "year=2025"]
+
+
+# --- category -> GIFI mapping -----------------------------------------------------------------
+
+
+def test_list_category_gifi_is_a_read_on_the_category_route(sent):
+    spec = _specs()["apex_list_category_gifi"]
+    assert spec.risk is RiskLevel.READ
+    tax.list_category_gifi(tax.ListCategoryGifiInput(workspace_id="w1"), _ctx(), None)
+    assert sent[0]["method"] == "GET"
+    assert sent[0]["path"] == "/api/corporate-tax/category-gifi"
+    assert sent.credentials[0]["scopes"] == ["apex:tax.read"]
+    assert sent.credentials[0]["capability"] == "corporateTaxYears"
+
+
+def test_set_category_gifi_is_medium_and_sends_the_code(sent):
+    spec = _specs()["apex_set_category_gifi"]
+    assert spec.risk is RiskLevel.MUTATING
+    assert spec.default_tier is RiskTier.MEDIUM
+    tax.set_category_gifi(
+        tax.SetCategoryGifiInput(workspace_id="w1", category_id="cat-1", gifi_code=9110),
+        _ctx(),
+        None,
+    )
+    assert sent[0]["method"] == "PUT"
+    assert sent[0]["path"] == "/api/corporate-tax/category-gifi/cat-1"
+    assert sent[0]["json"] == {"gifiCode": 9110}
+    assert sent.credentials[0]["scopes"] == ["apex:tax.write"]
+
+
+def test_set_category_gifi_null_goes_back_to_the_built_in_line(sent):
+    tax.set_category_gifi(
+        tax.SetCategoryGifiInput(workspace_id="w1", category_id="cat-1", gifi_code=None),
+        _ctx(),
+        None,
+    )
+    assert sent[0]["json"] == {"gifiCode": None}
+
+
+def test_set_category_gifi_requires_a_code_or_an_explicit_null():
+    with pytest.raises(ValueError):
+        tax.SetCategoryGifiInput(workspace_id="w1", category_id="cat-1")
+    with pytest.raises(ValueError):
+        tax.SetCategoryGifiInput(workspace_id="w1", category_id="cat-1", gifi_code=12)
+    with pytest.raises(ValueError):
+        tax.SetCategoryGifiInput(workspace_id="w1", category_id="cat-1", gifi_code=9110, extra="x")
+
+
+def test_set_category_gifi_never_lets_the_id_change_the_path(sent):
+    for bad in ("../years/2025", "a/b", "a?x=1", "a b"):
+        with pytest.raises(ToolError):
+            tax.set_category_gifi(
+                tax.SetCategoryGifiInput(workspace_id="w1", category_id=bad, gifi_code=9110),
+                _ctx(),
+                None,
+            )
+    assert sent == []
+
+
+def test_set_category_gifi_asks_before_it_changes_anything():
+    spec = _specs()["apex_set_category_gifi"]
+    q = spec.preview_builder(
+        tax.SetCategoryGifiInput(workspace_id="w1", category_id="cat-1", gifi_code=9110)
+    )
+    assert "cat-1" in q and "9110" in q and "CRA" in q
+    back = spec.preview_builder(
+        tax.SetCategoryGifiInput(workspace_id="w1", category_id="cat-1", gifi_code=None)
+    )
+    assert "built-in" in back
+    for name in ("apex_list_category_gifi", "apex_set_category_gifi"):
+        assert "CRA" in _specs()[name].description  # working papers, never a filing
+
+
+def test_category_gifi_audit_records_ids_and_the_code_only():
+    out = summarize_input(
+        "apex_set_category_gifi",
+        {
+            "workspace_id": "w1",
+            "category_id": "cat-1",
+            "gifi_code": 9110,
+            "confirmation_token": "t",
+        },
+    )
+    assert sorted(out.split(", ")) == ["category_id='cat-1'", "gifi_code=9110", "workspace_id='w1'"]
