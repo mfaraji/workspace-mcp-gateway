@@ -129,6 +129,8 @@ _SAFE_FIELDS: dict[str, set[str]] = {
     },
     "apex_budgets_remove_envelope": {"workspace_id", "budget_line_id", "effective_month"},
     # Vehicle trips: ids, months and the flag only (never purpose, km or dates).
+    "apex_reimbursements_list": {"workspace_id"},
+    "apex_reimbursements_get": {"workspace_id", "reimbursement_id"},
     "apex_vehicle_list_trips": {"workspace_id", "year", "month"},
     "apex_vehicle_monthly": {"workspace_id", "year"},
     "apex_vehicle_log_trip": {"workspace_id", "is_business"},

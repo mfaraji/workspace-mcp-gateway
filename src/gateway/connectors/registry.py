@@ -21,6 +21,7 @@ from gateway.providers.apex import expenses as apex_expenses
 from gateway.providers.apex import gst_return as apex_gst_return
 from gateway.providers.apex import read as apex_read
 from gateway.providers.apex import receipt_uploads as apex_receipt_uploads
+from gateway.providers.apex import reimbursements as apex_reimbursements
 from gateway.providers.apex import transaction_edit as apex_transaction_edit
 from gateway.providers.apex import transactions as apex_transactions
 from gateway.providers.apex import vehicle as apex_vehicle
@@ -155,6 +156,7 @@ def _register_apex(registry: ToolRegistry, _settings: Settings) -> None:
     apex_budgets.register(registry)
     apex_expense_edit.register(registry)
     apex_vehicle.register(registry)
+    apex_reimbursements.register(registry)
     apex_corporate_tax.register(registry)
     apex_gst_return.register(registry)
     apex_business_settings.register(registry)

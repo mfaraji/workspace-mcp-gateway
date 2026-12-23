@@ -130,6 +130,8 @@ def test_apex_filter_registers_expected_apex_tools():
         "apex_transactions_update",
         "apex_update_expense",
         "apex_vehicle_delete_trip",
+        "apex_reimbursements_list",
+        "apex_reimbursements_get",
         "apex_tax_list_years",
         "apex_tax_get_year",
         "apex_tax_get_line_detail",
