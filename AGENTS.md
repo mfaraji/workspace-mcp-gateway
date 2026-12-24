@@ -63,9 +63,12 @@ with Open WebUI's native tool-server UI:
   default only messages with the `GMAIL_ACCESS_LABEL` label (`agent-access`), or chosen
   labels, or all mail (`connection_metadata["gmail_sharing"]`, set only from the browser
   `/connections` page via session + CSRF, "all mail" needs explicit confirmation, never by a
-  model-visible tool; unshared = `not_found`). Writes are drafts only
-  (HTML supported); there is no send tool, and update/delete only touch drafts
-  recorded in `gmail_agent_drafts`. `google_gmail_download_attachment` (label-scoped like
+  model-visible tool; unshared = `not_found`). Writes are drafts (HTML supported);
+  update/delete/send only touch drafts recorded in `gmail_agent_drafts`.
+  `google_gmail_send_draft` is the only tool that sends: MEDIUM, in no grant until the user
+  ticks it, on `/mcp` and `/mcp/google` only. It takes the `fingerprint` that
+  `get_draft`/`create_draft`/`update_draft` return and answers `sent`, `changed`, `not_sent` or
+  `unknown` (may have been sent; never retried). `google_gmail_download_attachment` (label-scoped like
   reads, max 10 MB) never returns bytes: it stores the file encrypted in `staged_files`
   (15 min, single use, owner-only) and returns a `file_ref` for other tools.
   Google parity (`providers/google/gmail/manage.py`): labels (create/update/delete,
@@ -75,8 +78,8 @@ with Open WebUI's native tool-server UI:
   tools act on the shared messages of a thread one by one; the sharing label(s) can never be
   added, removed, renamed or deleted by a tool, and SPAM/TRASH/DRAFT/SENT cannot be set via
   label tools. These need `gmail.modify` (or `gmail.labels` for label CRUD): connections that
-  predate it keep reading/drafting and get `reauth_required` only on these tools. Still no
-  send/reply/forward. The own `/mcp/gmail` mount exposes exactly Google's tool names (bare, no
+  predate it keep reading/drafting and get `reauth_required` only on these tools. No
+  send_message/reply/forward. The own `/mcp/gmail` mount exposes exactly Google's tool names (bare, no
   widgets; see `Connector.google_names`); `/mcp` and `/mcp/google` keep `google_gmail_*`.
 - Two tools say what changed, for a client that watches (Dana), on `/mcp` and `/mcp/google` only:
   `google_gmail_list_changes` (`gmail/changes.py`: opaque cursor = history id + fingerprint of the

@@ -137,7 +137,8 @@ GOOGLE_DRIVE_TOOLS = [
     "list_shared_drives", "read_file_content", "search_files",
     "copy_file", "create_file", "request_access", "share_file", "trash_file", "update_file",
 ]  # fmt: skip
-# Drafts only: send_message, reply and forward are intentionally not offered.
+# Drafts only here: send_message, reply and forward are intentionally not offered, and the
+# gateway's own send_draft stays on /mcp and the bundle.
 GOOGLE_GMAIL_TOOLS = [
     "get_draft", "get_message", "get_thread", "list_drafts", "list_labels", "search_threads",
     "apply_sensitive_message_label", "apply_sensitive_thread_label", "create_draft",

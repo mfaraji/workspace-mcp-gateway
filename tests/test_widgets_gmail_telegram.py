@@ -42,9 +42,10 @@ def test_gmail_tools_render_and_are_callable_by_the_widget():
     assert tools["google_gmail_delete_draft"].meta["ui"]["autoApprove"] is True
 
 
-def test_gmail_still_cannot_send_and_drafts_stay_unconfirmed():
+def test_a_widget_cannot_send_and_drafts_stay_unconfirmed():
     tools = _tools("gmail")
-    assert not [name for name in tools if "send" in name]
+    assert [name for name in tools if "send" in name] == ["google_gmail_send_draft"]
+    assert "send_draft" not in (SRC.parent / "mcp" / "ui" / "widgets" / "gmail.html").read_text()
     for name in (
         "google_gmail_create_draft",
         "google_gmail_update_draft",

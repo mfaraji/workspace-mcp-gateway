@@ -61,7 +61,8 @@ def build_notice(status: LabelStatus, name: str) -> dict[str, Any]:
     """The one-time message shown on the connections page."""
     use = (
         f"To let the assistant read an email, open it in Gmail and apply the “{name}” label. "
-        "Remove the label to stop sharing it. The assistant can create drafts but cannot send."
+        "Remove the label to stop sharing it. The assistant can create drafts, "
+        "and it cannot send unless you allow that on the access page."
     )
     if status == "created":
         lead = f"Gmail is connected. We created a Gmail label called “{name}”."

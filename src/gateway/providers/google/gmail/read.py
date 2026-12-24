@@ -21,9 +21,11 @@ from gateway.providers.google.gmail.common import (
     GMAIL_UI,
     PROVIDER,
     UI_NOTE,
+    fetch_draft,
     gmail_service_and_connection,
     in_scope,
     invite_text,
+    parse_draft,
     parse_message,
     require_in_scope,
     resolve_scope,
@@ -171,10 +173,9 @@ def search_threads(args: SearchThreadsInput, ctx: CallContext, session: Session)
 
 def get_draft(args: GetDraftInput, ctx: CallContext, session: Session) -> dict[str, Any]:
     """Read one draft created through this gateway (other drafts are reported as missing)."""
-    row, service = _owned_service(session, ctx, args.draft_id)
-    draft = service.users().drafts().get(userId="me", id=row.draft_id, format="full").execute()
-    parsed = with_text_fallback(parse_message(draft.get("message", {})))
-    return {"draft_id": row.draft_id, **parsed}
+    row, service, account = _owned_service(session, ctx, args.draft_id)
+    parsed = with_text_fallback(parse_draft(fetch_draft(service, row.draft_id)))
+    return {"draft_id": row.draft_id, "account": account, **parsed}
 
 
 def list_labels(_args: ListLabelsInput, ctx: CallContext, session: Session) -> dict[str, Any]:
@@ -363,7 +364,13 @@ def register(registry) -> None:
             provider=PROVIDER,
             risk=RiskLevel.READ,
             read_only_hint=True,
-            description="Read a draft created through this gateway." + _UNTRUSTED,
+            description=(
+                "Read a draft created through this gateway. `fingerprint` names this exact "
+                "version." + _UNTRUSTED
+            ),
+            related_tools=(
+                ("google_gmail_send_draft", "Pass `fingerprint` to google_gmail_send_draft."),
+            ),
             input_model=GetDraftInput,
             handler=get_draft,
         )

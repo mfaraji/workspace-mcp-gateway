@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import base64
+import hashlib
+import json
 import re
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -196,6 +198,63 @@ def parse_message(msg: dict) -> dict[str, Any]:
         "truncated": truncated,
         "attachments": acc["attachments"],
     }
+
+
+def _header(payload: dict, name: str) -> str | None:
+    found = [h.get("value", "") for h in payload.get("headers", []) if _is(h, name)]
+    return ", ".join(found) if found else None
+
+
+def _is(header: dict, name: str) -> bool:
+    return str(header.get("name", "")).lower() == name.lower()
+
+
+def parse_draft(msg: dict) -> dict[str, Any]:
+    """Like :func:`parse_message`, with all that sending it would send: Bcc and unnamed parts too.
+
+    ``fingerprint`` names exactly this version: its recipients, subject, whole body and
+    attachments, and Gmail's message id, which is a new one each time a draft is saved.
+    """
+    payload = msg.get("payload", {}) or {}
+    parsed = parse_message(msg)
+    if bcc := _header(payload, "Bcc"):
+        parsed["headers"]["Bcc"] = bcc
+    for part in _parts(payload):
+        mime = part.get("mimeType", "")
+        if not (part.get("filename") or mime.startswith("multipart/")) and mime not in (
+            "text/plain",
+            "text/html",
+        ):
+            body = part.get("body") or {}
+            parsed["attachments"].append(
+                {
+                    "filename": "",
+                    "mime_type": mime,
+                    "size": body.get("size"),
+                    "attachment_id": body.get("attachmentId"),
+                    "part_id": part.get("partId"),
+                }
+            )
+    acc: dict[str, Any] = {"text": [], "html": [], "attachments": []}
+    _walk(payload, acc)  # the whole body: what parse_message returns is cut to a length
+    sent = {
+        "id": msg.get("id"),
+        "headers": {n: _header(payload, n) for n in ("From", "To", "Cc", "Bcc", "Subject")},
+        "text": acc["text"],
+        "html": acc["html"],
+        # Not attachment_id: Gmail gives another one on every fetch.
+        "attachments": [
+            [a["filename"], a["mime_type"], a["size"], a["part_id"]] for a in parsed["attachments"]
+        ],
+    }
+    text = json.dumps(sent, sort_keys=True, ensure_ascii=True)
+    return {**parsed, "fingerprint": hashlib.sha256(text.encode()).hexdigest()}
+
+
+def fetch_draft(service, draft_id: str) -> dict[str, Any]:
+    """The draft message as Gmail has it now."""
+    draft = service.users().drafts().get(userId="me", id=draft_id, format="full").execute()
+    return draft.get("message", {})
 
 
 class _TextExtractor(HTMLParser):

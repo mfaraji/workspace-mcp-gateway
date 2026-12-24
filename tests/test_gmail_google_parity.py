@@ -336,6 +336,7 @@ def test_gmail_mount_exposes_exactly_googles_tools_under_bare_names():
     expected = {*GOOGLE_GMAIL_TOOLS, "download_gmail_attachment", "system_get_current_time"}
     assert names == expected
     assert not {"send_message", "reply", "forward", "list_accounts", "search_messages"} & names
+    assert not any("send" in n for n in names)
     # A call by bare name runs the internal spec, so grants/tiers/audit use the internal name.
     assert mcp.gateway_exposed["get_message"].name == "google_gmail_get_message"
     assert mcp.gateway_exposed["download_gmail_attachment"].name == (
@@ -348,4 +349,4 @@ def test_non_connector_builds_keep_prefixed_names_and_extras():
     names = set(build_mcp(_settings(), product_tool_filter("gmail"))._tool_manager._tools)
     assert {"google_gmail_list_accounts", "google_gmail_search_messages"} <= names
     assert "google_gmail_trash_thread" in names
-    assert not any("send" in n for n in names)
+    assert [n for n in names if "send" in n] == ["google_gmail_send_draft"]

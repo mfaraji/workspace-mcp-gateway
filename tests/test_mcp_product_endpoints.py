@@ -63,7 +63,7 @@ def test_tasks_filter_registers_expected_tasks_tools():
     )
 
 
-def test_gmail_filter_registers_read_and_draft_tools_only():
+def test_gmail_filter_registers_read_draft_and_one_send_tool():
     names = _tool_names(_settings(), "gmail")
 
     assert names == {
@@ -99,6 +99,7 @@ def test_gmail_filter_registers_read_and_draft_tools_only():
         "google_gmail_create_draft",
         "google_gmail_update_draft",
         "google_gmail_delete_draft",
+        "google_gmail_send_draft",
     }
 
 

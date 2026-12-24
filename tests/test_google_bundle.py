@@ -46,8 +46,9 @@ def test_bundle_endpoint_is_the_union_of_the_google_endpoints():
     assert not any(n.startswith("google_gmail_") for n in _tool_names("calendar"))
 
 
-def test_bundle_has_no_send_tool():
-    assert not any("send" in n for n in _tool_names("google") if n.startswith("google_gmail_"))
+def test_the_only_way_to_send_is_a_draft_made_here():
+    sends = [n for n in _tool_names("google") if n.startswith("google_gmail_") and "send" in n]
+    assert sends == ["google_gmail_send_draft"]
 
 
 def test_permission_screens_scope_a_bundle_resource_to_its_members():

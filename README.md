@@ -134,8 +134,9 @@ also register product-specific tool servers on the same backend:
 
 Gmail: create a Gmail label named `agent-access` (override with `GMAIL_ACCESS_LABEL`)
 and apply it to the messages the agent may see. Search/read only return labelled
-messages; the agent can create, update and delete HTML/text **drafts** but can never
-send. Existing users must re-authorize Google (`product=gmail`) to grant the
+messages; the agent can create, update and delete HTML/text **drafts**. It can send one of
+its own drafts only with `google_gmail_send_draft`, which no client has until the user ticks
+it on the access page, asks first, and sends only the exact version that was shown. Existing users must re-authorize Google (`product=gmail`) to grant the
 `gmail.readonly` and `gmail.compose` scopes. These are restricted scopes: keep the
 Google OAuth app in testing mode until it passes Google verification.
 

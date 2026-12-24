@@ -302,6 +302,7 @@ _SAFE_FIELDS: dict[str, set[str]] = {
     "google_gmail_create_draft": {"reply_to_message_id", "account"},
     "google_gmail_update_draft": {"draft_id", "account"},
     "google_gmail_delete_draft": {"draft_id", "account"},
+    "google_gmail_send_draft": {"draft_id", "account"},
     "finance_get_current_rate": {"from_currency", "to"},
     "finance_get_rate_change": {"from_currency", "to", "window"},
     "finance_get_rate_history": {"from_currency", "to", "view", "limit"},
