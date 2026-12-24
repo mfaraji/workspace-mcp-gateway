@@ -355,3 +355,39 @@ async def test_runtime_errors_on_a_bare_mount_use_that_mounts_tool_names(monkeyp
         await mcp.call_tool("get_file_metadata", {"file_id": "f1"})
     message = str(exc_info.value)
     assert "search_files first" in message and "google_drive_search_files" not in message
+
+
+# --- read-only hint ----------------------------------------------------------------------------
+
+READ_ONLY = {
+    "web_search",
+    "web_fetch_page",
+    "system_get_current_time",
+    "google_gmail_list_accounts",
+    "google_gmail_search_messages",
+    "google_gmail_search_threads",
+    "google_gmail_get_message",
+    "google_gmail_get_thread",
+    "google_gmail_list_labels",
+    "google_gmail_list_drafts",
+    "google_gmail_get_draft",
+    "google_gmail_download_attachment",
+    "google_gmail_list_changes",
+    "google_calendar_list_accounts",
+    "google_calendar_list_calendars",
+    "google_calendar_list_events",
+    "google_calendar_get_event",
+    "google_calendar_search_events",
+    "google_calendar_suggest_time",
+    "google_calendar_list_window",
+}
+
+
+@pytest.mark.asyncio
+async def test_only_the_web_the_clock_mail_and_calendar_say_they_are_read_only():
+    """A client may run a marked tool without asking the user, so marking one is a decision."""
+    mcp = build_mcp(_settings())
+    tools = await _published(mcp)
+    marked = {n for n, t in tools.items() if t.annotations and t.annotations.read_only_hint}
+    assert marked == READ_ONLY
+    assert all(s.risk is RiskLevel.READ for s in mcp.gateway_specs if s.name in marked)

@@ -313,6 +313,7 @@ def register(registry) -> None:
     """Register the Calendar read tools with the tool registry."""
     registry.add(
         make_list_accounts_spec(
+            read_only_hint=True,
             name="google_calendar_list_accounts",
             provider=PROVIDER,
             product="calendar",
@@ -324,6 +325,7 @@ def register(registry) -> None:
             name="google_calendar_list_calendars",
             provider=PROVIDER,
             risk=RiskLevel.READ,
+            read_only_hint=True,
             description="List the user's Google calendars.",
             input_model=ListCalendarsInput,
             handler=list_calendars,
@@ -335,6 +337,7 @@ def register(registry) -> None:
             name="google_calendar_list_events",
             provider=PROVIDER,
             risk=RiskLevel.READ,
+            read_only_hint=True,
             description=(
                 "List events on a Google calendar, optionally filtered by time or query. "
                 "Do not use event dates returned by this tool as today's date; use "
@@ -351,6 +354,7 @@ def register(registry) -> None:
             name="google_calendar_search_events",
             provider=PROVIDER,
             risk=RiskLevel.READ,
+            read_only_hint=True,
             description=(
                 "Search a Google calendar's events by free text (title, description, "
                 "location, attendees), optionally within a time range. Defaults to upcoming "
@@ -367,6 +371,7 @@ def register(registry) -> None:
             name="google_calendar_suggest_time",
             provider=PROVIDER,
             risk=RiskLevel.READ,
+            read_only_hint=True,
             description=(
                 "Suggest meeting times: finds the earliest free slots of a given length "
                 "within working hours, using free/busy for the user's calendars and optional "
@@ -382,6 +387,7 @@ def register(registry) -> None:
             name="google_calendar_get_event",
             provider=PROVIDER,
             risk=RiskLevel.READ,
+            read_only_hint=True,
             description="Get a single Google calendar event by id. " + UI_NOTE,
             input_model=GetEventInput,
             handler=get_event,

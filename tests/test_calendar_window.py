@@ -9,7 +9,7 @@ import pytest
 
 from gateway.audit.log import summarize_input
 from gateway.mcp.server import build_mcp, product_tool_filter
-from gateway.providers.base import CallContext, RiskLevel
+from gateway.providers.base import CallContext
 from gateway.providers.google.calendar import window
 from tests.test_clerk_oauth import _settings
 from tests.test_client_access import auth, store  # noqa: F401
@@ -140,15 +140,6 @@ def test_the_audit_record_holds_days_only():
 
 
 # Who sees them
-
-
-async def test_every_read_tool_says_it_is_read_only_and_no_other_does():
-    mcp = build_mcp(_settings())
-    tools = {t.name: t for t in mcp._tool_manager.list_tools()}
-    assert NEW <= set(tools)
-    for spec in mcp.gateway_specs:
-        hint = tools[spec.name].annotations
-        assert bool(hint and hint.read_only_hint) is (spec.risk is RiskLevel.READ), spec.name
 
 
 def _names(product=None, connector=None):

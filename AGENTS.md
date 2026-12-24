@@ -85,8 +85,9 @@ with Open WebUI's native tool-server UI:
   `google_calendar_list_window` (`calendar/window.py`: every event of the coming days, cancelled
   ones too, no sync token). Nobody's grant is changed: each person adds them on `/access`.
   `google_gmail_get_message` returns `invite`, the iCalendar text of an invitation (max 64 KB).
-- Every `RiskLevel.READ` tool is advertised with MCP's `readOnlyHint`, set in one place
-  (`ToolRegistry.register_all`). Clients then run it without asking, so `READ` is a promise.
+- `ToolSpec.read_only_hint` advertises MCP's `readOnlyHint`; clients such as Dana then run the tool
+  without asking the user. Marked: the web tools, the clock, and the Gmail and Calendar read tools.
+  Marking another service is the owner's decision; `tests/test_tool_discovery.py` pins the list.
 - Tests read no `.env` and refuse a database whose name lacks "test": set `TEST_DATABASE_URL`
   (`tests/safe_database.py`). Without it the database tests are skipped.
 - `/mcp/fitness` registers `system_get_current_time` plus 92 `fitness_*` tools for a wger fitness

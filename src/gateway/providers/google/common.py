@@ -28,7 +28,7 @@ class ListAccountsInput(BaseModel):
 
 
 def make_list_accounts_spec(
-    *, name: str, provider: str, product: str, display_name: str
+    *, name: str, provider: str, product: str, display_name: str, read_only_hint: bool = False
 ) -> ToolSpec:
     """Build the read-only ``*_list_accounts`` tool for one Google product."""
 
@@ -49,6 +49,7 @@ def make_list_accounts_spec(
         name=name,
         provider=provider,
         risk=RiskLevel.READ,
+        read_only_hint=read_only_hint,
         description=(
             f"List the Google accounts connected to {display_name}. Pass one account's "
             "email as `account` on other tools to use it; omit `account` for the default."

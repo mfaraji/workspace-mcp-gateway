@@ -265,6 +265,7 @@ def register(registry) -> None:
             name="google_gmail_list_changes",
             provider=PROVIDER,
             risk=RiskLevel.READ,
+            read_only_hint=True,
             description=(
                 "For watching a mailbox: the shared messages that are new since a cursor, and "
                 "the ids of those deleted or no longer shared. Headers and a snippet only. "

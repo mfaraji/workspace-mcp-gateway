@@ -18,11 +18,7 @@ from sqlalchemy.orm import Session
 
 
 class RiskLevel(StrEnum):
-    """Whether a tool only reads or also mutates remote state.
-
-    ``READ`` is advertised as MCP's ``readOnlyHint``: clients such as Dana then run the tool
-    without asking the user, so never declare it on a tool that changes anything.
-    """
+    """Whether a tool only reads or also mutates remote state."""
 
     READ = "read"
     MUTATING = "mutating"
@@ -89,6 +85,10 @@ class ToolSpec:
     # description only on a mount that also serves that other tool, so guidance never points
     # at a tool the mount lacks. Write the sentence with internal names; mounts rewrite them.
     related_tools: tuple[tuple[str, str], ...] = ()
+    # Advertise MCP's ``readOnlyHint``: clients such as Dana then run the tool without asking the
+    # user. Only on tools that change nothing, and a decision for each service: so far the web,
+    # the clock, Gmail and Calendar (tests/test_tool_discovery.py holds the exact list).
+    read_only_hint: bool = False
 
     @property
     def default_tier(self) -> RiskTier | None:

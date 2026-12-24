@@ -89,6 +89,7 @@ def register(registry) -> None:
             name="system_get_current_time",
             provider=PROVIDER,
             risk=RiskLevel.READ,
+            read_only_hint=True,
             description=(
                 "Get the current date, weekday, timezone offset, upcoming dates, and "
                 "next weekday dates. "

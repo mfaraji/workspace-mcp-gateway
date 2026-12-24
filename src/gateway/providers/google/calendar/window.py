@@ -93,6 +93,7 @@ def register(registry) -> None:
             name="google_calendar_list_window",
             provider=PROVIDER,
             risk=RiskLevel.READ,
+            read_only_hint=True,
             description=(
                 "For watching a calendar: every event of the coming days with its series, status "
                 "(cancelled ones too), last change and the user's answer. To answer a question "

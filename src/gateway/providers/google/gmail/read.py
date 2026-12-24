@@ -317,6 +317,7 @@ def list_drafts(_args: ListDraftsInput, ctx: CallContext, session: Session) -> d
 def register(registry) -> None:
     registry.add(
         make_list_accounts_spec(
+            read_only_hint=True,
             name="google_gmail_list_accounts",
             provider=PROVIDER,
             product="gmail",
@@ -328,6 +329,7 @@ def register(registry) -> None:
             name="google_gmail_search_messages",
             provider=PROVIDER,
             risk=RiskLevel.READ,
+            read_only_hint=True,
             description=(
                 "Search Gmail messages. Only messages the user has shared (by default those "
                 "labelled 'agent-access') are visible; others never appear."
@@ -346,6 +348,7 @@ def register(registry) -> None:
             name="google_gmail_search_threads",
             provider=PROVIDER,
             risk=RiskLevel.READ,
+            read_only_hint=True,
             description=(
                 "Search Gmail threads (Gmail search syntax) among the mail the user shares; "
                 "returns each thread's shared messages." + _UNTRUSTED
@@ -359,6 +362,7 @@ def register(registry) -> None:
             name="google_gmail_get_draft",
             provider=PROVIDER,
             risk=RiskLevel.READ,
+            read_only_hint=True,
             description="Read a draft created through this gateway." + _UNTRUSTED,
             input_model=GetDraftInput,
             handler=get_draft,
@@ -369,6 +373,7 @@ def register(registry) -> None:
             name="google_gmail_list_labels",
             provider=PROVIDER,
             risk=RiskLevel.READ,
+            read_only_hint=True,
             description=(
                 "List Gmail labels (id, name, type). shared=true marks the label(s) that "
                 "control what you may see; they cannot be changed."
@@ -382,6 +387,7 @@ def register(registry) -> None:
             name="google_gmail_get_message",
             provider=PROVIDER,
             risk=RiskLevel.READ,
+            read_only_hint=True,
             description=(
                 "Read one shared Gmail message (text and HTML bodies, attachment "
                 "metadata only; `invite` is the iCalendar text of a calendar invitation)."
@@ -400,6 +406,7 @@ def register(registry) -> None:
             name="google_gmail_get_thread",
             provider=PROVIDER,
             risk=RiskLevel.READ,
+            read_only_hint=True,
             description=(
                 "Read the shared messages of a Gmail thread." + _UNTRUSTED + " " + UI_NOTE
             ),
@@ -414,6 +421,7 @@ def register(registry) -> None:
             name="google_gmail_download_attachment",
             provider=PROVIDER,
             risk=RiskLevel.READ,
+            read_only_hint=True,
             description=(
                 "Download one attachment (max 10 MB) of a shared Gmail message into a "
                 "short-lived private file handle. Returns file_ref, filename, mime_type and "
@@ -442,6 +450,7 @@ def register(registry) -> None:
             name="google_gmail_list_drafts",
             provider=PROVIDER,
             risk=RiskLevel.READ,
+            read_only_hint=True,
             description="List drafts previously created through this gateway. " + UI_NOTE,
             input_model=ListDraftsInput,
             handler=list_drafts,

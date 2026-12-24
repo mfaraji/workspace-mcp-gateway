@@ -202,9 +202,7 @@ class ToolRegistry:
                 name=exposed,
                 description=description,
                 meta=spec.tool_meta if widgets else None,
-                annotations=ToolAnnotations(read_only_hint=True)
-                if spec.risk is RiskLevel.READ
-                else None,
+                annotations=ToolAnnotations(read_only_hint=True) if spec.read_only_hint else None,
             )
             # Advertise the provider model's own schema (field descriptions, limits,
             # defaults). Runtime validation stays in the pipeline, which reports
