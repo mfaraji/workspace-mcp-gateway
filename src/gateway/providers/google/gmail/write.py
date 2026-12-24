@@ -255,15 +255,16 @@ def delete_draft(args: DeleteDraftInput, ctx: CallContext, session: Session) -> 
     return {"status": "draft_deleted", "draft_id": args.draft_id}
 
 
-_GONE = "this draft is no longer in Gmail: it was sent or deleted there"
+_GONE = "This draft is no longer in Gmail: it was sent or deleted there."
 
 
 def send_draft(args: SendDraftInput, ctx: CallContext, session: Session) -> dict[str, Any]:
     """Send one draft made here, if it is still the version with this fingerprint.
 
-    ``status``: ``sent``; ``changed`` or ``not_sent`` (nothing was sent); ``unknown`` (no clear
-    answer: it may have been sent). It is tried once. Sending by the draft's id also means that a
-    request repeated on the wire finds no draft the second time.
+    ``status``: ``sent``; ``changed`` or ``not_sent`` (nothing was sent); ``gone`` (sent or
+    deleted before); ``unknown`` (no clear answer: it may have been sent). It is tried once.
+    Sending by the draft's id also means that a request repeated on the wire finds no draft
+    the second time.
     """
     row, service, _ = _owned_service(session, ctx, args.draft_id)
     draft_id = row.draft_id
@@ -271,7 +272,7 @@ def send_draft(args: SendDraftInput, ctx: CallContext, session: Session) -> dict
         now = parse_draft(fetch_draft(service, draft_id))
     except HttpError as exc:
         if exc.status_code == 404:
-            raise ToolError("not_found", _GONE) from exc
+            return {"status": "gone", "message": _GONE}
         raise
     if not hmac.compare_digest(now["fingerprint"], args.fingerprint):
         return {

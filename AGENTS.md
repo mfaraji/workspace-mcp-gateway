@@ -67,8 +67,8 @@ with Open WebUI's native tool-server UI:
   update/delete/send only touch drafts recorded in `gmail_agent_drafts`.
   `google_gmail_send_draft` is the only tool that sends: MEDIUM, in no grant until the user
   ticks it, on `/mcp` and `/mcp/google` only. It takes the `fingerprint` that
-  `get_draft`/`create_draft`/`update_draft` return and answers `sent`, `changed`, `not_sent` or
-  `unknown` (may have been sent; never retried). `google_gmail_download_attachment` (label-scoped like
+  `get_draft`/`create_draft`/`update_draft` return and answers `sent`, `changed`, `not_sent`, `gone`
+  or `unknown` (may have been sent; never retried). `google_gmail_download_attachment` (label-scoped like
   reads, max 10 MB) never returns bytes: it stores the file encrypted in `staged_files`
   (15 min, single use, owner-only) and returns a `file_ref` for other tools.
   Google parity (`providers/google/gmail/manage.py`): labels (create/update/delete,

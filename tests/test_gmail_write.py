@@ -308,9 +308,8 @@ def test_only_a_clear_no_is_reported_as_not_sent(monkeypatch, ctx, session, erro
 def test_a_draft_that_is_gone_says_so(monkeypatch, ctx, session):
     svc, made = _drafted(monkeypatch, ctx, session)
     monkeypatch.setattr(svc.drafts_res, "get", lambda **_k: (_ for _ in ()).throw(_http_error(404)))
-    with pytest.raises(ToolError) as e:
-        _send(ctx, session, made["fingerprint"])
-    assert e.value.error_code == "not_found" and "no longer in Gmail" in str(e.value)
+    out = _send(ctx, session, made["fingerprint"])
+    assert out["status"] == "gone" and "no longer in Gmail" in out["message"]
     assert svc.drafts_res.sent == []
 
 
