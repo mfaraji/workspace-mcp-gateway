@@ -282,9 +282,9 @@ curl -sS https://your-host/mcp \
 
 ## OAuth for ChatGPT and headless MCP clients
 
-OAuth is optional and disabled unless `CLERK_ISSUER` is configured. The existing
-Open WebUI trusted-header route and `wmcp_` static tokens continue to work. The
-same six product mounts and `/mcp` are protected resources; HTTPS nginx forwards
+Clerk OAuth is required for MCP clients (except the explicitly configured
+Web Search API key on `/mcp/web`). Product mounts and `/mcp` are protected
+resources; HTTPS nginx forwards
 `/.well-known/oauth-protected-resource[/mcp[/<product>]]` and OAuth callbacks to
 the gateway. OAuth never carries Google, Apex, or Telegram credentials to the
 client. A verified Clerk issuer and subject identify the same gateway user
@@ -320,8 +320,13 @@ WebUI provider connections can be reused through an explicit account link.
    completes Clerk sign-in, and refreshes the status. Removing the link stops
    access to that Open WebUI user's provider connections; the Clerk identity
    can still use its own gateway account.
-4. Connect a client to `https://mcp.ashpazi.shop/mcp` or a product URL such as
-   `/mcp/telegram`. The gateway advertises Clerk authorization-server discovery,
+4. Connect a client to the configured `BASE_URL` followed by `/mcp` or a product
+   path such as `/mcp/telegram`. For Apex Finance on the current deployment, use
+   `https://mcp.navak.top/mcp/apex` exactly. The root-level `/apex` path returns
+   HTTP 404, and OAuth discovery may fall back to the all-tools `/mcp` resource.
+   Verify the app's MCP URL, protected-resource metadata, and Clerk resource
+   registration all match before attempting to reconnect an existing account.
+   The gateway advertises Clerk authorization-server discovery,
    `mcp:tools` tool security schemes, and a `WWW-Authenticate` challenge. The
    authorization-code flow is handled by the client and Clerk, not by Open
    WebUI. For ChatGPT, enable Developer mode and add the HTTPS MCP URL as a

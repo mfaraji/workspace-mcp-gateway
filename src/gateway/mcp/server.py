@@ -9,6 +9,7 @@ entrypoint, so adding or removing one is a single entry in
 
 from __future__ import annotations
 
+import time
 from collections.abc import Callable
 from urllib.parse import urlparse
 
@@ -47,6 +48,7 @@ class GatewayMCPServer(MCPServer):
         return super().streamable_http_app(**kwargs)
 
     async def list_tools(self) -> list[MCPTool]:
+        started = time.monotonic()
         tools = await super().list_tools()
         import anyio
 
@@ -80,7 +82,6 @@ class GatewayMCPServer(MCPServer):
 
         registered = len(tools)
         tools = [t.model_copy(deep=True) for t in await anyio.to_thread.run_sync(upstream_filtered)]
-        log_discovery(summary, registered=registered, authorized=len(granted), final=len(tools))
         has_personal = any(
             c.access_mode is AccessMode.PERSONAL
             and any(c.matches(spec) and self.gateway_filter(spec) for spec in self.gateway_specs)
@@ -99,6 +100,14 @@ class GatewayMCPServer(MCPServer):
                     **(tool.meta or {}),
                     "securitySchemes": [{"type": "oauth2", "scopes": ["mcp:tools"]}],
                 }
+        log_discovery(
+            summary,
+            resource=auth.oauth_resource,
+            registered=registered,
+            authorized=len(granted),
+            final=len(tools),
+            elapsed_ms=round((time.monotonic() - started) * 1000),
+        )
         return tools
 
     async def _granted_ui_uris(self) -> set[str]:

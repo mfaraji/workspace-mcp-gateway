@@ -3,20 +3,27 @@
 from __future__ import annotations
 
 import json
+import logging
+import re
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
+import httpx2
 import jwt
 import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi.testclient import TestClient
+from jsonschema.validators import validator_for
+from mcp import ClientSession
+from mcp.client.streamable_http import streamable_http_client
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
+from sqlalchemy.pool import StaticPool
 
 from gateway.app import create_app
 from gateway.config import Settings
-from gateway.db.models import OAuthIdentityLink, User
+from gateway.db.models import ClientGrant, OAuthIdentityLink, User
 from gateway.identity.models import IdentityError
 from gateway.identity.resolver import get_or_create_user, resolve_identity
 from gateway.mcp.context import _send_401
@@ -208,3 +215,174 @@ async def test_unauthorized_challenge_points_to_product_metadata():
         b"https://mcp.example.test/.well-known/oauth-protected-resource/mcp/telegram"
         in (headers[b"www-authenticate"])
     )
+
+
+@pytest.mark.asyncio
+async def test_apex_canonical_endpoint_lifecycle_with_replacement_token(monkeypatch, caplog):
+    """Exercise the actual MCP SDK, JWT validation and grants with local test credentials."""
+    settings = _settings(_env_file=None, mcp_apps_enabled=False, capella_connection_string=None)
+    resource = f"{settings.base_url}/mcp/apex"
+    caplog.set_level(logging.INFO, logger="gateway.access")
+    metadata_path = "/.well-known/oauth-protected-resource/mcp/apex"
+    monkeypatch.setattr("gateway.app.get_settings", lambda: settings)
+    monkeypatch.setattr("gateway.oauth.clerk_routes.get_settings", lambda: settings)
+
+    async def no_report(_settings):
+        return None
+
+    monkeypatch.setattr("gateway.app.web_search_report_loop", no_report)
+    engine = create_engine(
+        "sqlite+pysqlite:///:memory:",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    for model in (User, OAuthIdentityLink, ClientGrant):
+        model.__table__.create(engine)
+
+    @contextmanager
+    def session_scope():
+        with Session(engine) as session, session.begin():
+            yield session
+
+    for module in ("gateway.db.engine", "gateway.identity.resolver", "gateway.providers.registry"):
+        monkeypatch.setattr(f"{module}.session_scope", session_scope)
+    monkeypatch.setattr("gateway.providers.registry.record_audit", lambda _: None)
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    monkeypatch.setattr(clerk, "_issuer_endpoint", lambda *_: f"{settings.clerk_issuer}/jwks")
+    monkeypatch.setattr(
+        clerk,
+        "_jwk_client",
+        lambda _: SimpleNamespace(
+            get_signing_key_from_jwt=lambda _: SimpleNamespace(key=key.public_key())
+        ),
+    )
+
+    def issue_token(expiration, *, audience=resource):
+        return jwt.encode(
+            {
+                "iss": settings.clerk_issuer,
+                "sub": "test-subject",
+                "client_id": "test-client",
+                "aud": audience,
+                "scope": "openid email offline_access mcp:tools",
+                "exp": expiration,
+            },
+            key,
+            algorithm="RS256",
+        )
+
+    now = datetime.now(UTC)
+    initial = issue_token(now + timedelta(minutes=1))
+    app = create_app()
+    names = {
+        name for name, spec in app.state.access_specs.items() if product_tool_filter("apex")(spec)
+    }
+    capabilities = {
+        spec.required_capability
+        for name, spec in app.state.access_specs.items()
+        if name in names and spec.required_capability
+    }
+    monkeypatch.setattr(
+        "gateway.providers.apex.client.user_workspaces",
+        lambda *_: [{"id": "test-workspace", "kind": "BUSINESS", "capabilities": capabilities}],
+    )
+    with session_scope() as session:
+        auth = resolve_identity(
+            {"authorization": f"Bearer {initial}"}, settings, session, oauth_resource=resource
+        )
+        user = get_or_create_user(session, auth)
+        session.add(
+            ClientGrant(
+                user_id=user.id,
+                issuer=settings.clerk_issuer,
+                client_id="test-client",
+                tools=sorted(names),
+            )
+        )
+
+    async with app.router.lifespan_context(app):
+        async with httpx2.AsyncClient(
+            transport=httpx2.ASGITransport(app=app),
+            base_url=settings.base_url,
+        ) as client:
+            initialize = {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": {
+                    "protocolVersion": "2025-11-25",
+                    "capabilities": {},
+                    "clientInfo": {"name": "regression-test", "version": "1"},
+                },
+            }
+            headers = {"accept": "application/json, text/event-stream"}
+            wrong_path = await client.post("/apex", json=initialize, headers=headers)
+            assert wrong_path.status_code == 404
+            assert (
+                await client.get("/.well-known/oauth-protected-resource/apex")
+            ).status_code == 404
+            challenge = await client.post(resource, json=initialize, headers=headers)
+            assert challenge.status_code == 401
+            assert (
+                f'resource_metadata="{settings.base_url}{metadata_path}"'
+                in challenge.headers["www-authenticate"]
+            )
+            assert (await client.get(metadata_path)).json()["resource"] == resource
+
+            async def discover_and_call(access_token, *, modern=False):
+                client.headers["authorization"] = f"Bearer {access_token}"
+                async with streamable_http_client(resource, http_client=client) as (read, write):
+                    async with ClientSession(read, write, read_timeout_seconds=10) as session:
+                        if modern:
+                            discovered = await session.discover()
+                            assert discovered.capabilities.tools is not None
+                        else:
+                            initialized = await session.initialize()
+                            assert initialized.protocol_version == "2025-11-25"
+                            assert initialized.capabilities.tools is not None
+                        result = await session.list_tools()
+                        assert result.next_cursor is None
+                        assert len(result.tools) == len(names)
+                        assert {tool.name for tool in result.tools} == names
+                        for tool in result.tools:
+                            assert re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", tool.name)
+                            assert tool.description
+                            validator_for(tool.input_schema).check_schema(tool.input_schema)
+                        call = await session.call_tool("system_get_current_time", {})
+                        assert not call.is_error
+                        return result
+
+            first = await discover_and_call(initial)
+            # Simulate expiration and the client's receipt of a new access token. Clerk's
+            # real token endpoint and refresh-token rotation are outside this local test.
+            for rejected in (
+                issue_token(now - timedelta(minutes=2)),
+                issue_token(now + timedelta(minutes=2), audience=f"{settings.base_url}/mcp"),
+            ):
+                response = await client.post(
+                    resource,
+                    json=initialize,
+                    headers={
+                        **headers,
+                        "authorization": f"Bearer {rejected}",
+                    },
+                )
+                assert response.status_code == 401
+                assert 'error="invalid_token"' in response.headers["www-authenticate"]
+            second = await discover_and_call(issue_token(now + timedelta(minutes=5)))
+            assert [tool.name for tool in first.tools] == [tool.name for tool in second.tools]
+            modern = await discover_and_call(issue_token(now + timedelta(minutes=5)), modern=True)
+            assert [tool.name for tool in first.tools] == [tool.name for tool in modern.tools]
+    with session_scope() as session:
+        assert len(session.scalars(select(User)).all()) == 1
+        assert len(session.scalars(select(ClientGrant)).all()) == 1
+    discovery_logs = [r.message for r in caplog.records if r.message.startswith("authz.discovery")]
+    assert len(discovery_logs) == 3
+    assert all(
+        f"resource={resource}" in line
+        and f"returned={len(names)}" in line
+        and "elapsed_ms=" in line
+        for line in discovery_logs
+    )
+    assert initial not in caplog.text and "test-subject" not in caplog.text
+    engine.dispose()

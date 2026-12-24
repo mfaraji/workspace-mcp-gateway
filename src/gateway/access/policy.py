@@ -94,17 +94,27 @@ def allowed_tools(
     return grant_access(session, user_id, settings, auth)[0]
 
 
-def log_discovery(summary: dict[str, object], *, registered: int, authorized: int, final: int):
+def log_discovery(
+    summary: dict[str, object],
+    *,
+    resource: str | None,
+    registered: int,
+    authorized: int,
+    final: int,
+    elapsed_ms: int,
+):
     """One structured line per ``tools/list``: how many tools the mount has and how many survive.
 
     Never contains tokens, claims other than the public client id, or any user data.
     """
-    level = logging.INFO if authorized > 1 else logging.WARNING
+    level = logging.INFO if final > 1 else logging.WARNING
     log.log(
         level,
-        "authz.discovery client_id=%s source=%s policy_version=%s cache=%s grant_present=%s "
+        "authz.discovery resource=%s client_id=%s source=%s policy_version=%s cache=%s "
+        "grant_present=%s "
         "grant_revoked=%s reason=%s registered=%d authorized=%d filtered=%d granted_total=%s "
-        "unrecognized=%s",
+        "unrecognized=%s returned=%d elapsed_ms=%d",
+        resource,
         summary["client_id"],
         summary["source"],
         summary["policy_version"],
@@ -117,6 +127,8 @@ def log_discovery(summary: dict[str, object], *, registered: int, authorized: in
         registered - final,
         summary["granted"],
         summary["unrecognized"],
+        final,
+        elapsed_ms,
     )
 
 
