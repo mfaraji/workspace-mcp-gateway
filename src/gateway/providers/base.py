@@ -85,6 +85,9 @@ class ToolSpec:
     # description only on a mount that also serves that other tool, so guidance never points
     # at a tool the mount lacks. Write the sentence with internal names; mounts rewrite them.
     related_tools: tuple[tuple[str, str], ...] = ()
+    # Advertise MCP's ``readOnlyHint``: clients such as Dana then run the tool without asking the
+    # user. Set it only on tools that change nothing and return nothing private.
+    read_only_hint: bool = False
 
     @property
     def default_tier(self) -> RiskTier | None:

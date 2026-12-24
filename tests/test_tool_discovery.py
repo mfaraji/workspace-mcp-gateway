@@ -355,3 +355,14 @@ async def test_runtime_errors_on_a_bare_mount_use_that_mounts_tool_names(monkeyp
         await mcp.call_tool("get_file_metadata", {"file_id": "f1"})
     message = str(exc_info.value)
     assert "search_files first" in message and "google_drive_search_files" not in message
+
+
+# --- read-only hint ----------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_only_the_web_tools_and_the_clock_say_they_are_read_only():
+    """A client may run a marked tool without asking the user, so marking one is a decision."""
+    tools = await _published(build_mcp(_settings()))
+    marked = {n for n, t in tools.items() if t.annotations and t.annotations.read_only_hint}
+    assert marked == {"web_search", "web_fetch_page", "system_get_current_time"}

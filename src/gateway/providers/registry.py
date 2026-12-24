@@ -24,7 +24,7 @@ from typing import Any, Optional
 import anyio
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError as _McpToolError
-from mcp.types import CallToolResult, TextContent
+from mcp.types import CallToolResult, TextContent, ToolAnnotations
 from pydantic import ValidationError
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -202,6 +202,7 @@ class ToolRegistry:
                 name=exposed,
                 description=description,
                 meta=spec.tool_meta if widgets else None,
+                annotations=ToolAnnotations(read_only_hint=True) if spec.read_only_hint else None,
             )
             # Advertise the provider model's own schema (field descriptions, limits,
             # defaults). Runtime validation stays in the pipeline, which reports
