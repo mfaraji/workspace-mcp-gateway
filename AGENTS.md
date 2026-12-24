@@ -209,6 +209,11 @@ with Open WebUI's native tool-server UI:
   MEDIUM and apply from `effective_month` (default this month): earlier months keep their
   configuration. Apex confines both to the token's workspace and computes every amount. Audit: ids,
   enums, flags and months only (never names, descriptions or amounts).
+- Events (`apex_list_events`, `providers/apex/events.py`, no arguments, READ, says `readOnlyHint`):
+  overdue client invoices (`GET /api/invoices/overdue`, scope `apex:invoicing.read`) and overspent
+  envelopes of every workspace, for a client that looks regularly. `ToolSpec.extra_meta` advertises
+  `_meta["dana/events"]` (the kinds of event and how often to look); Dana's `docs/dana/events.md` is the
+  contract, and any other provider may offer such a tool. Ids stay the same for the same event.
 - Vehicle trips (`apex_vehicle_*`, `providers/apex/vehicle.py`, capability `mileage`, BUSINESS
   workspaces) wrap Apex's `/api/vehicle/trips` and `/api/vehicle/months` (scopes
   `apex:mileage.read|write`): list trips, monthly summary, log (LOW), update and delete (MEDIUM).

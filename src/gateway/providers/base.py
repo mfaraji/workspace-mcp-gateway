@@ -87,8 +87,10 @@ class ToolSpec:
     related_tools: tuple[tuple[str, str], ...] = ()
     # Advertise MCP's ``readOnlyHint``: clients such as Dana then run the tool without asking the
     # user. Only on tools that change nothing, and a decision for each service: so far the web,
-    # the clock, Gmail and Calendar (tests/test_tool_discovery.py holds the exact list).
+    # the clock, Gmail, Calendar, Apex events (tests/test_tool_discovery.py holds the exact list).
     read_only_hint: bool = False
+    # Further ``_meta`` entries, advertised whether or not widgets are on.
+    extra_meta: dict | None = None
 
     @property
     def default_tier(self) -> RiskTier | None:

@@ -201,7 +201,8 @@ class ToolRegistry:
                 self._build_callable(spec, settings, exposed, names),
                 name=exposed,
                 description=description,
-                meta=spec.tool_meta if widgets else None,
+                meta={**(spec.tool_meta or {} if widgets else {}), **(spec.extra_meta or {})}
+                or None,
                 annotations=ToolAnnotations(read_only_hint=True) if spec.read_only_hint else None,
             )
             # Advertise the provider model's own schema (field descriptions, limits,

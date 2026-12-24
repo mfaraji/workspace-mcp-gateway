@@ -16,6 +16,7 @@ from gateway.providers.apex import auth as apex_auth
 from gateway.providers.apex import budgets as apex_budgets
 from gateway.providers.apex import business_settings as apex_business_settings
 from gateway.providers.apex import corporate_tax as apex_corporate_tax
+from gateway.providers.apex import events as apex_events
 from gateway.providers.apex import expense_edit as apex_expense_edit
 from gateway.providers.apex import expenses as apex_expenses
 from gateway.providers.apex import gst_return as apex_gst_return
@@ -159,6 +160,7 @@ def _register_apex(registry: ToolRegistry, _settings: Settings) -> None:
     apex_transactions.register(registry)
     apex_transaction_edit.register(registry)
     apex_budgets.register(registry)
+    apex_events.register(registry)
     apex_expense_edit.register(registry)
     apex_vehicle.register(registry)
     apex_reimbursements.register(registry)

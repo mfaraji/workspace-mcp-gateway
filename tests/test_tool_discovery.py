@@ -380,6 +380,7 @@ READ_ONLY = {
     "google_calendar_search_events",
     "google_calendar_suggest_time",
     "google_calendar_list_window",
+    "apex_list_events",
 }
 
 
