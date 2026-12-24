@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import re
+from collections.abc import Iterator
 from dataclasses import dataclass
 from email.message import EmailMessage
 from html.parser import HTMLParser
@@ -27,6 +28,7 @@ UI_NOTE = (
 )
 MAX_BODY_CHARS = 100_000
 MAX_RECIPIENTS = 50
+MAX_INVITE_BYTES = 64 * 1024
 
 GMAIL_OAUTH = OAuthStrategy(
     upstream_provider=PROVIDER,
@@ -135,6 +137,44 @@ def _walk(part: dict, acc: dict[str, Any]) -> None:
         acc[key].append(_decode(body["data"]))
     for child in part.get("parts", []) or []:
         _walk(child, acc)
+
+
+def _is_invite(part: dict) -> bool:
+    return part.get("mimeType") in ("text/calendar", "application/ics") or str(
+        part.get("filename") or ""
+    ).lower().endswith(".ics")
+
+
+def _parts(part: dict) -> Iterator[dict]:
+    yield part
+    for child in part.get("parts") or []:
+        yield from _parts(child)
+
+
+def has_invite(payload: dict) -> bool:
+    return any(_is_invite(part) for part in _parts(payload))
+
+
+def invite_text(service, msg: dict) -> str | None:
+    """The iCalendar text of a message's invitation, with or without a file name; else ``None``."""
+    for part in _parts(msg.get("payload") or {}):
+        body = part.get("body") or {}
+        if not _is_invite(part) or (body.get("size") or 0) > MAX_INVITE_BYTES:
+            continue
+        data = body.get("data")
+        if not data and body.get("attachmentId"):
+            fetched = (
+                service.users()
+                .messages()
+                .attachments()
+                .get(userId="me", messageId=msg["id"], id=body["attachmentId"])
+                .execute()
+            )
+            data = fetched.get("data")
+        text = _decode(data) if data else ""
+        if text and len(text.encode()) <= MAX_INVITE_BYTES:
+            return text
+    return None
 
 
 def parse_message(msg: dict) -> dict[str, Any]:

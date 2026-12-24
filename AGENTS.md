@@ -78,6 +78,17 @@ with Open WebUI's native tool-server UI:
   predate it keep reading/drafting and get `reauth_required` only on these tools. Still no
   send/reply/forward. The own `/mcp/gmail` mount exposes exactly Google's tool names (bare, no
   widgets; see `Connector.google_names`); `/mcp` and `/mcp/google` keep `google_gmail_*`.
+- Two tools say what changed, for a client that watches (Dana), on `/mcp` and `/mcp/google` only:
+  `google_gmail_list_changes` (`gmail/changes.py`: opaque cursor = history id + fingerprint of the
+  sharing setting; `reset: true` when Google no longer has the history or sharing changed; headers
+  and snippet, never a body; unshared mail appears neither as new nor as removed) and
+  `google_calendar_list_window` (`calendar/window.py`: every event of the coming days, cancelled
+  ones too, no sync token). Nobody's grant is changed: each person adds them on `/access`.
+  `google_gmail_get_message` returns `invite`, the iCalendar text of an invitation (max 64 KB).
+- Every `RiskLevel.READ` tool is advertised with MCP's `readOnlyHint`, set in one place
+  (`ToolRegistry.register_all`). Clients then run it without asking, so `READ` is a promise.
+- Tests read no `.env` and refuse a database whose name lacks "test": set `TEST_DATABASE_URL`
+  (`tests/safe_database.py`). Without it the database tests are skipped.
 - `/mcp/fitness` registers `system_get_current_time` plus 92 `fitness_*` tools for a wger fitness
   server (`/mcp/wger` is a hidden alias that serves the same tools; the tools were `wger_*` before
   migration 0013, which renames stored grants and tier overrides) (`WGER_BASE_URL`;

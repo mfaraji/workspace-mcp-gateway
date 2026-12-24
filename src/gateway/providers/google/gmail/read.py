@@ -23,6 +23,7 @@ from gateway.providers.google.gmail.common import (
     UI_NOTE,
     gmail_service_and_connection,
     in_scope,
+    invite_text,
     parse_message,
     require_in_scope,
     resolve_scope,
@@ -204,7 +205,7 @@ def get_message(args: GetMessageInput, ctx: CallContext, session: Session) -> di
     scope = resolve_scope(service, conn)
     msg = service.users().messages().get(userId="me", id=args.message_id, format="full").execute()
     require_in_scope(msg, scope)
-    return with_text_fallback(parse_message(msg))
+    return {**with_text_fallback(parse_message(msg)), "invite": invite_text(service, msg)}
 
 
 def get_thread(args: GetThreadInput, ctx: CallContext, session: Session) -> dict[str, Any]:
@@ -383,7 +384,10 @@ def register(registry) -> None:
             risk=RiskLevel.READ,
             description=(
                 "Read one shared Gmail message (text and HTML bodies, attachment "
-                "metadata only)." + _UNTRUSTED + " " + UI_NOTE
+                "metadata only; `invite` is the iCalendar text of a calendar invitation)."
+                + _UNTRUSTED
+                + " "
+                + UI_NOTE
             ),
             input_model=GetMessageInput,
             handler=get_message,

@@ -1,8 +1,9 @@
-"""Tests never touch the live gateway: not its database, not its document store, not its ``.env``.
+"""Tests never touch the live gateway: not its database, its document store or its ``.env``.
 
-The repository's ``.env`` belongs to the running gateway, and an earlier test run wrote ``itest-`` users into the
-live database through it. So the settings of a test run come from here only. Tests that need Postgres get it from
-``TEST_DATABASE_URL``, which must name a database with "test" in its name; without it they are skipped.
+The repository's ``.env`` belongs to the running gateway, and an earlier test run wrote ``itest-``
+users into the live database through it. So a test run takes its settings from here only. Tests that
+need Postgres get it from ``TEST_DATABASE_URL``, whose database must have "test" in its name;
+without it they are skipped.
 """
 
 from __future__ import annotations
@@ -37,7 +38,7 @@ def throwaway_url(environ: MutableMapping[str, str]) -> str:
 
 
 def isolate(environ: MutableMapping[str, str]) -> None:
-    """Replace whatever this process would configure the gateway with. Call before any gateway import."""
+    """Replace what would configure the gateway here. Call it before any gateway import."""
     from cryptography.fernet import Fernet
 
     url = throwaway_url(environ)

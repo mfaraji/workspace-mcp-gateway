@@ -68,6 +68,7 @@ def test_gmail_filter_registers_read_and_draft_tools_only():
 
     assert names == {
         "system_get_current_time",
+        "google_gmail_list_changes",
         "google_gmail_search_messages",
         "google_gmail_get_message",
         "google_gmail_get_thread",

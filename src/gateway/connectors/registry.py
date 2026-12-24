@@ -34,11 +34,13 @@ from gateway.providers.apex.client import (
 from gateway.providers.base import ToolSpec
 from gateway.providers.finance import read as finance_read
 from gateway.providers.google.calendar import read as google_calendar_read
+from gateway.providers.google.calendar import window as google_calendar_window
 from gateway.providers.google.calendar import write as google_calendar_write
 from gateway.providers.google.calendar.common import CALENDAR_OAUTH
 from gateway.providers.google.drive import read as google_drive_read
 from gateway.providers.google.drive import write as google_drive_write
 from gateway.providers.google.drive.common import DRIVE_OAUTH
+from gateway.providers.google.gmail import changes as google_gmail_changes
 from gateway.providers.google.gmail import manage as google_gmail_manage
 from gateway.providers.google.gmail import read as google_gmail_read
 from gateway.providers.google.gmail import write as google_gmail_write
@@ -96,6 +98,7 @@ from gateway.providers.wger.client import WGER_API_KEY
 def _register_calendar(registry: ToolRegistry, _settings: Settings) -> None:
     google_calendar_read.register(registry)
     google_calendar_write.register(registry)
+    google_calendar_window.register(registry)
 
 
 def _register_drive(registry: ToolRegistry, _settings: Settings) -> None:
@@ -112,6 +115,7 @@ def _register_gmail(registry: ToolRegistry, _settings: Settings) -> None:
     google_gmail_read.register(registry)
     google_gmail_write.register(registry)
     google_gmail_manage.register(registry)
+    google_gmail_changes.register(registry)
 
 
 def _google_names(prefix: str, names: list[str], **overrides: str) -> dict[str, str]:

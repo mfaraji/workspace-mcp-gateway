@@ -197,6 +197,7 @@ _SAFE_FIELDS: dict[str, set[str]] = {
         "single_events",
         "account",
     },
+    "google_calendar_list_window": {"days", "account"},
     "google_calendar_get_event": {"calendar_id", "event_id", "account"},
     # Search text, attendee emails and RSVP comments are free text: never recorded.
     "google_calendar_search_events": {
@@ -267,6 +268,7 @@ _SAFE_FIELDS: dict[str, set[str]] = {
     "google_tasks_delete_task": {"tasklist_id", "task_id", "account"},
     # Gmail: ids/paging only — never queries, addresses, subjects or bodies.
     "google_gmail_search_messages": {"max_results", "account"},
+    "google_gmail_list_changes": {"lookback_days", "account"},
     "google_gmail_get_message": {"message_id", "account"},
     "google_gmail_get_thread": {"thread_id", "account"},
     "google_gmail_search_threads": {"max_results", "account"},
