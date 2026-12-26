@@ -64,10 +64,11 @@ Compose passes these through (`docker-compose.yml`). Required keys:
 | `SESSION_SECRET` | signs OAuth state + connect tickets |
 | `DEV_TRUST_ALL_ORIGINS` | `false` in prod |
 
-Apply env changes: `docker compose up -d`. Python source and migrations are
-bind-mounted into the app container, so code/migration changes need a container
-restart but not an image rebuild. Dependency, Dockerfile, or entrypoint changes
-still need `docker compose up -d --build`.
+On the development host use `make deploy` to publish and deploy over SSH.
+The production image includes the code, migrations and Alembic configuration.
+For a production environment change, reapply the active release with
+`~/.local/lib/orion-deploy/compose gateway up -d --no-build --no-deps app`.
+The source mounts in the development Compose file support local development.
 
 ---
 
