@@ -481,6 +481,9 @@ def _execute(
         if account:
             ctx = replace(ctx, account=account)
 
+        if spec.tier_resolver is not None:
+            tier = meta["tier"] = spec.tier_resolver(model, ctx, session)
+
         # Policy / confirmation gate. The preview is built from the validated
         # model so mutating tools can render a meaningful confirmation message.
         preview_builder = (lambda _: spec.preview_builder(model)) if spec.preview_builder else None

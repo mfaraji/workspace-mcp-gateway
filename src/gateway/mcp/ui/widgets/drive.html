@@ -6,27 +6,25 @@
 <title>Google Drive</title>
 <style>
 {{SHARED_CSS}}
-.search { display: flex; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--border); }
+.search { display: flex; gap: 4px; padding: 4px 18px 14px; }
+.search .icon-btn { flex: none; }
 ul { list-style: none; margin: 0; padding: 0; }
-li.file { border-bottom: 1px solid var(--border); }
-li.file:last-child { border-bottom: 0; }
-.row { display: flex; align-items: center; gap: 12px; width: 100%; text-align: start; padding: 10px 14px; background: none; border: 0; cursor: pointer; min-height: 52px; }
+li.file { border-top: 1px solid var(--border); }
+li.file.open { background: var(--surface-2); }
+.row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; text-align: start; padding: 9px 18px; background: none; border: 0; cursor: pointer; }
 .row:hover { background: var(--surface-2); }
-.row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.badge { flex: none; width: 36px; height: 36px; border-radius: 9px; display: grid; place-items: center; font-size: 10px; font-weight: 700; letter-spacing: .02em; color: #fff; background: var(--muted); }
-.badge.doc { background: #4285f4; } .badge.sheet { background: #0f9d58; } .badge.slides { background: #f4b400; color: #3b2d00; }
-.badge.pdf { background: #db4437; } .badge.image { background: #a142f4; } .badge.video { background: #e8710a; }
-.badge.audio { background: #12a4af; } .badge.folder { background: #7a8699; font-size: 18px; } .badge.zip { background: #8d6e63; }
+.badge { flex: none; display: inline-grid; color: var(--muted); }
+.badge.sheet { position: static; margin: 0; padding: 0; border: 0; background: none; box-shadow: none; color: var(--muted); }
 .name { flex: 1; min-width: 0; }
-.name .n { display: block; overflow-wrap: anywhere; }
-.name .sub { display: block; color: var(--muted); font-size: 12px; margin-top: 1px; }
-.detail { padding: 2px 14px 12px 62px; }
-[dir="rtl"] .detail { padding: 2px 62px 12px 14px; }
-.detail dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin: 4px 0 8px; font-size: 13px; }
+.name .n { display: block; font-weight: 600; overflow-wrap: anywhere; }
+.name .sub { display: block; color: var(--muted); font-size: 14px; }
+.detail { padding-block: 0 14px; padding-inline: 50px 18px; }
+.detail dl { display: grid; grid-template-columns: 90px minmax(0, 1fr); gap: 4px 12px; margin: 0 0 12px; font-size: 14px; }
 .detail dt { color: var(--muted); }
 .detail dd { margin: 0; overflow-wrap: anywhere; }
 .busy { opacity: .55; pointer-events: none; }
-.foot { display: flex; padding: 6px 10px; border-top: 1px solid var(--border); }
+.foot { padding: 10px 18px; border-top: 1px solid var(--border); }
+.foot .btn { width: 100%; }
 </style>
 </head>
 <body>
@@ -41,11 +39,11 @@ li.file:last-child { border-bottom: 0; }
     en: { title: 'Drive', search: 'Search files', go: 'Search', empty: 'No files found.', more: 'Load more',
       open: 'Open in Drive', type: 'Type', size: 'Size', modified: 'Modified', shared: 'Shared', owner: 'Owner',
       yes: 'Yes', no: 'No', me: 'You', other: 'Someone else', folder: 'Folder', refresh: 'Refresh',
-      failed: 'That did not work: ', untitled: 'Untitled', recent: 'Recent files' },
+      failed: 'That did not work: ', untitled: 'Untitled' },
     fa: { title: 'درایو', search: 'جستجوی فایل', go: 'جستجو', empty: 'فایلی پیدا نشد.', more: 'بیشتر',
       open: 'باز کردن در درایو', type: 'نوع', size: 'اندازه', modified: 'آخرین تغییر', shared: 'اشتراکی', owner: 'مالک',
       yes: 'بله', no: 'خیر', me: 'شما', other: 'فرد دیگر', folder: 'پوشه', refresh: 'تازه‌سازی',
-      failed: 'انجام نشد: ', untitled: 'بدون نام', recent: 'فایل‌های اخیر' }
+      failed: 'انجام نشد: ', untitled: 'بدون نام' }
   };
   var lang = 'en';
   function t(key) { return (STRINGS[lang] || STRINGS.en)[key] || STRINGS.en[key] || key; }
@@ -69,22 +67,34 @@ li.file:last-child { border-bottom: 0; }
     });
     return el;
   }
-  var REFRESH = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 11a8 8 0 10-2.3 5.7M20 4v7h-7"/></svg>';
+  var SVG = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
+  var REFRESH = SVG + '<path d="M20 12a8 8 0 1 1-2.3-5.6M20 3v4.5h-4.5"/></svg>';
+  var SEARCH = SVG + '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>';
+  var FOLDER = SVG + '<path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
+  var FILE = SVG + '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/></svg>';
   function icon(svg) { var s = document.createElement('span'); s.style.display = 'contents'; s.innerHTML = svg; return s; } // static literals only
 
   function locale() { return document.documentElement.lang || 'en'; }
+  function mime(file) { return file.source_mime_type || file.mime_type || ''; }
   function kind(file) {
-    var m = file.source_mime_type || file.mime_type || '';
-    if (m === 'application/vnd.google-apps.folder') return { cls: 'folder', label: '📁' };
-    if (m === 'application/vnd.google-apps.document' || /wordprocessing|msword|opendocument\.text/.test(m)) return { cls: 'doc', label: 'DOC' };
-    if (m === 'application/vnd.google-apps.spreadsheet' || /spreadsheet|ms-excel|csv/.test(m)) return { cls: 'sheet', label: 'XLS' };
-    if (m === 'application/vnd.google-apps.presentation' || /presentation|powerpoint/.test(m)) return { cls: 'slides', label: 'PPT' };
-    if (m === 'application/pdf') return { cls: 'pdf', label: 'PDF' };
-    if (/^image\//.test(m)) return { cls: 'image', label: 'IMG' };
-    if (/^video\//.test(m)) return { cls: 'video', label: 'VID' };
-    if (/^audio\//.test(m)) return { cls: 'audio', label: 'AUD' };
-    if (/zip|compressed|tar|rar/.test(m)) return { cls: 'zip', label: 'ZIP' };
-    return { cls: '', label: 'FILE' };
+    var m = mime(file);
+    if (m === 'application/vnd.google-apps.folder') return 'folder';
+    if (m === 'application/vnd.google-apps.document' || /wordprocessing|msword|opendocument\.text/.test(m)) return 'doc';
+    if (m === 'application/vnd.google-apps.spreadsheet' || /spreadsheet|ms-excel|csv/.test(m)) return 'sheet';
+    if (m === 'application/vnd.google-apps.presentation' || /presentation|powerpoint/.test(m)) return 'slides';
+    if (m === 'application/pdf') return 'pdf';
+    if (/^image\//.test(m)) return 'image';
+    if (/^video\//.test(m)) return 'video';
+    if (/^audio\//.test(m)) return 'audio';
+    if (/zip|compressed|tar|rar/.test(m)) return 'zip';
+    return 'other';
+  }
+  function typeName(file) {
+    var m = mime(file);
+    if (kind(file) === 'folder') return t('folder');
+    var names = { 'application/vnd.google-apps.document': 'Google Docs', 'application/vnd.google-apps.spreadsheet': 'Google Sheets',
+      'application/vnd.google-apps.presentation': 'Google Slides', 'application/pdf': 'PDF' };
+    return names[m] || m;
   }
   function fmtSize(bytes) {
     if (bytes == null) return '';
@@ -101,7 +111,8 @@ li.file:last-child { border-bottom: 0; }
     try { return new Intl.DateTimeFormat(locale(), { year: 'numeric', month: 'short', day: 'numeric' }).format(d); } catch (e) { return iso.slice(0, 10); }
   }
   function sub(file) {
-    return [fmtDate(file.modified_time), fmtSize(file.size)].filter(Boolean).join(' · ');
+    if (kind(file) === 'folder') return t('folder');
+    return [fmtDate(file.modified_time), fmtSize(file.size)].filter(Boolean).join(lang === 'fa' ? '، ' : ', ');
   }
   function normalize(f) { return f; }
 
@@ -125,7 +136,7 @@ li.file:last-child { border-bottom: 0; }
   }
 
   function detail(file) {
-    var rows = [[t('type'), kind(file).cls === 'folder' ? t('folder') : (file.source_mime_type || file.mime_type || '')]];
+    var rows = [[t('type'), typeName(file)]];
     if (file.size != null) rows.push([t('size'), fmtSize(file.size)]);
     if (file.modified_time) rows.push([t('modified'), fmtDate(file.modified_time)]);
     if (file.owned_by_me !== undefined && file.owned_by_me !== null) rows.push([t('owner'), file.owned_by_me ? t('me') : t('other')]);
@@ -143,10 +154,10 @@ li.file:last-child { border-bottom: 0; }
       state.expanded = open ? null : file.id;
       render();
     } }, [
-      h('span', { class: 'badge ' + k.cls, 'aria-hidden': 'true' }, k.label),
+      h('span', { class: 'badge ' + k, 'aria-hidden': 'true' }, icon(k === 'folder' ? FOLDER : FILE)),
       h('span', { class: 'name' }, [h('span', { class: 'n' }, file.name || file.source_name || t('untitled')), h('span', { class: 'sub' }, sub(file))])
     ]);
-    return h('li', { class: 'file' }, [btn, open ? detail(file) : null]);
+    return h('li', { class: 'file' + (open ? ' open' : '') }, [btn, open ? detail(file) : null]);
   }
 
   function render() {
@@ -156,11 +167,11 @@ li.file:last-child { border-bottom: 0; }
     input.addEventListener('keydown', function (e) { if (e.key === 'Enter') go(); });
     var refresh = h('button', { class: 'icon-btn', type: 'button', 'aria-label': t('refresh'), title: t('refresh'), onclick: function () { search(); } }, icon(REFRESH));
     var card = h('div', { class: 'card' + (state.loading ? ' busy' : '') }, [
-      h('div', { class: 'card-head' }, [h('h1', {}, state.query ? state.query : t('recent')), refresh]),
-      h('div', { class: 'search' }, [input, h('button', { class: 'btn btn-primary', type: 'button', onclick: go }, t('go'))]),
+      h('div', { class: 'card-head' }, [h('h1', {}, t('title')), refresh]),
+      h('div', { class: 'search' }, [input, h('button', { class: 'icon-btn', type: 'button', 'aria-label': t('go'), title: t('go'), onclick: go }, [icon(SEARCH), h('span', { class: 'sr' }, t('go'))])]),
       state.error ? h('div', { class: 'error', role: 'alert' }, state.error) : null,
       state.files.length ? h('ul', { role: 'list' }, state.files.map(row)) : h('div', { class: 'empty' }, t('empty')),
-      state.next ? h('div', { class: 'foot' }, h('button', { class: 'btn btn-ghost', type: 'button', onclick: function () { search({ token: state.next }); } }, t('more'))) : null
+      state.next ? h('div', { class: 'foot' }, h('button', { class: 'btn', type: 'button', onclick: function () { search({ token: state.next }); } }, t('more'))) : null
     ]);
     root.replaceChildren(card);
     if (app) app.reportSize();

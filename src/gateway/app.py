@@ -17,6 +17,7 @@ from fastapi import FastAPI
 from fastapi.responses import JSONResponse, RedirectResponse
 from starlette.middleware.sessions import SessionMiddleware
 
+from gateway.access import labels
 from gateway.audit.log import shutdown_audit
 from gateway.config import get_settings
 from gateway.connectors.registry import BUNDLES, CONNECTORS
@@ -98,12 +99,14 @@ def create_app() -> FastAPI:
             "slug": c.slug,
             "name": c.display_name,
             "access_mode": c.access_mode.value,
+            "about": labels.about(c.slug),
             "tools": [
                 {
                     "name": t.name,
                     "description": t.description,
                     "risk": t.risk.value,
                     "default_tier": t.default_tier.value if t.default_tier else None,
+                    **labels.describe(t.name, t.risk.value),
                 }
                 for t in mcp_servers["all"].gateway_specs
                 if c.matches(t)
@@ -115,6 +118,7 @@ def create_app() -> FastAPI:
 
     from gateway.api.drive import router as drive_api_router
     from gateway.api.telegram import router as telegram_api_router
+    from gateway.api.telegram_webhook import router as telegram_webhook_router
     from gateway.api.uploads import router as uploads_router
     from gateway.api.web_search import router as web_search_api_router
     from gateway.api.wger import router as wger_api_router
@@ -128,6 +132,7 @@ def create_app() -> FastAPI:
     app.include_router(clerk_oauth_router)
     app.include_router(drive_api_router)
     app.include_router(telegram_api_router)
+    app.include_router(telegram_webhook_router)
     app.include_router(wger_api_router)
     app.include_router(web_search_api_router)
 

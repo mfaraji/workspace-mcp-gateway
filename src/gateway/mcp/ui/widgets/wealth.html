@@ -6,40 +6,44 @@
 <title>Apex Wealth</title>
 <style>
 {{SHARED_CSS}}
-.tabs { display: flex; gap: 4px; padding: 6px 10px; border-bottom: 1px solid var(--border); overflow-x: auto; }
-.tab { min-height: 36px; padding: 0 12px; border-radius: 999px; border: 0; background: transparent; color: var(--muted); cursor: pointer; white-space: nowrap; }
-.tab[aria-selected="true"] { background: var(--surface-2); color: var(--text); font-weight: 600; }
-.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; padding: 12px 14px; }
-.stat { background: var(--surface-2); border-radius: 10px; padding: 10px 12px; }
-.stat .k { color: var(--muted); font-size: 12px; }
-.stat .v { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.pos { color: var(--ok); } .neg { color: var(--danger); }
-.group { padding: 8px 14px 2px; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+.stats { display: flex; flex-wrap: wrap; gap: 8px 28px; padding: 14px 18px; }
+.stat { min-width: 0; }
+.stat .k { color: var(--muted); font-size: 14px; }
+.stat .v { font-family: var(--font-head); font-size: 21px; font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.pos { color: var(--accent); } .neg { color: var(--danger); }
+.group { margin: 0; padding: 12px 18px 6px; font-size: 15px; font-weight: 600; }
 ul.rows { list-style: none; margin: 0; padding: 0; }
-.row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 14px; border: 0; border-top: 1px solid var(--border); background: none; text-align: start; min-height: 52px; }
+.row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 9px 18px; border: 0; background: none; text-align: start; }
+ul.rows li + li { border-top: 1px solid var(--border); }
 button.row { cursor: pointer; }
 button.row:hover { background: var(--surface-2); }
 .row .main { flex: 1; min-width: 0; }
-.row .name { display: block; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.row .sub { display: block; color: var(--muted); font-size: 12px; }
-.amt { font-variant-numeric: tabular-nums; text-align: end; white-space: nowrap; }
-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-th, td { padding: 8px 10px; text-align: end; border-top: 1px solid var(--border); white-space: nowrap; }
-th:first-child, td:first-child { text-align: start; position: sticky; inset-inline-start: 0; background: var(--surface); }
-th { color: var(--muted); font-weight: 500; font-size: 12px; }
-.scroll { overflow-x: auto; }
-.bar { display: flex; height: 12px; border-radius: 6px; overflow: hidden; margin: 4px 14px 8px; background: var(--surface-2); }
-.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 0 14px 10px; font-size: 12px; color: var(--muted); }
-.dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-inline-end: 5px; }
-.seg { display: flex; gap: 4px; }
-.seg .tab { min-height: 32px; }
-.chart { padding: 6px 10px 12px; }
+.row .name { display: block; font-weight: 600; overflow-wrap: anywhere; }
+.row .sub { display: block; color: var(--muted); font-size: 14px; }
+.amt { font-weight: 600; font-variant-numeric: tabular-nums; text-align: end; white-space: nowrap; }
+.scroll { overflow-x: auto; padding: 0 18px 8px; }
+table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 14px; font-variant-numeric: tabular-nums; }
+th, td { padding: 11px 0 11px 12px; text-align: end; border-bottom: 1px solid var(--border); white-space: nowrap; }
+thead th { padding-block: 8px; color: var(--muted); font-weight: 500; font-size: 13px; }
+tbody tr:last-child td { border-bottom: 0; }
+th:first-child, td:first-child { padding-inline: 0; text-align: start; position: sticky; inset-inline-start: 0; background: var(--surface); }
+td:first-child { font-weight: 600; }
+.account { display: block; width: calc(100% - 36px); margin: 0 18px 8px; }
+.bar { display: flex; gap: 2px; height: 16px; border-radius: 4px; overflow: hidden; margin: 0 18px 10px; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 0 18px 6px; font-size: 14px; }
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-inline-end: 6px; }
+.hero { padding: 14px 18px 0; color: var(--muted); }
+.hero .big { color: var(--text); font-family: var(--font-head); font-size: 46px; font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.chart { padding: 8px 18px 0; }
 svg.line { width: 100%; height: auto; display: block; direction: ltr; }
-svg.line text { fill: var(--muted); font-size: 11px; }
-.tip { padding: 0 14px 10px; min-height: 22px; color: var(--muted); }
-.chipbar { display: flex; gap: 8px; align-items: center; }
-.badge { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11px; background: var(--surface-2); color: var(--muted); }
-select.field { padding-inline: 8px; }
+svg.line text { fill: var(--muted); font-size: 12px; }
+svg.line text.value { fill: var(--text); font-size: 13px; font-weight: 600; }
+svg.line line { stroke: var(--border); }
+svg.line circle { fill: transparent; cursor: pointer; }
+svg.line circle.end { fill: var(--accent); stroke: var(--surface); stroke-width: 2; }
+svg.line circle:focus-visible { fill: var(--mark); outline: none; }
+.tip { padding: 0 18px; min-height: 22px; color: var(--muted); font-size: 14px; }
+.months { padding: 4px 18px 16px; }
 .busy { opacity: .6; pointer-events: none; }
 </style>
 </head>
@@ -52,18 +56,18 @@ select.field { padding-inline: 8px; }
 (function () {
   'use strict';
   var STRINGS = {
-    en: { title: 'Apex Wealth', accounts: 'Accounts', investments: 'Investments', networth: 'Net worth', none: 'Nothing here yet.', assets: 'Assets', debts: 'Debts',
+    en: { title: 'Apex Invest', up: 'Up %s', down: 'Down %s', inMonths: 'in %s months', worthIn: 'Net worth in CAD', accounts: 'Accounts', investments: 'Investments', networth: 'Net worth', none: 'Nothing here yet.', assets: 'Assets', debts: 'Debts',
       netLiquid: 'Net liquid', totalValue: 'Total value', gain: 'Gain', cash: 'Cash', symbol: 'Symbol', qty: 'Qty', price: 'Price', value: 'Value', allAccounts: 'All accounts',
       allocation: 'Allocation', positions: 'Positions', months: 'mo', liabilities: 'Liabilities', worth: 'Net worth', failed: 'That did not work: ', refresh: 'Refresh',
       workspace: 'Workspace', switchWs: 'Switch workspace…', unnamed: 'Account', holdings: 'Holdings', cad: 'in CAD', range: 'Range' },
-    fa: { title: 'ثروت Apex', accounts: 'حساب‌ها', investments: 'سرمایه‌گذاری', networth: 'ارزش خالص', none: 'هنوز چیزی نیست.', assets: 'دارایی‌ها', debts: 'بدهی‌ها',
+    fa: { title: 'سرمایه‌گذاری Apex', up: '%s افزایش', down: '%s کاهش', inMonths: 'در %s ماه', worthIn: 'ارزش خالص به دلار کانادا', accounts: 'حساب‌ها', investments: 'سرمایه‌گذاری', networth: 'ارزش خالص', none: 'هنوز چیزی نیست.', assets: 'دارایی‌ها', debts: 'بدهی‌ها',
       netLiquid: 'خالص نقدی', totalValue: 'ارزش کل', gain: 'سود', cash: 'نقد', symbol: 'نماد', qty: 'تعداد', price: 'قیمت', value: 'ارزش', allAccounts: 'همه حساب‌ها',
       allocation: 'توزیع دارایی', positions: 'موقعیت‌ها', months: 'ماه', liabilities: 'بدهی‌ها', worth: 'ارزش خالص', failed: 'انجام نشد: ', refresh: 'تازه‌سازی',
       workspace: 'فضای کار', switchWs: 'تغییر فضای کار…', unnamed: 'حساب', holdings: 'دارایی‌ها', cad: 'به دلار کانادا', range: 'بازه' }
   };
   var lang = 'en';
   function t(key) { return (STRINGS[lang] || STRINGS.en)[key] || STRINGS.en[key] || key; }
-  var PALETTE = ['#3b6ef5', '#1f9d63', '#c98a12', '#d6453d', '#8a5cf6', '#0e9db5', '#d9619b', '#697386'];
+  var PALETTE = ['#2340d0', '#e08a00', '#0f8f7a', '#a8479b', '#b4232a', '#1c7ed6', '#7a5c00', '#697386'];
 
   var state = { tab: 'accounts', accounts: null, summary: null, invest: null, positions: null, posAccount: '', history: null, months: 12, workspaces: [], workspaceId: '', workspaceName: '',
     loaded: false, error: '', busy: false, tip: '' };
@@ -93,7 +97,7 @@ select.field { padding-inline: 8px; }
     if (text != null) el.textContent = text;
     return el;
   }
-  var REFRESH = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 11a8 8 0 10-2.3 5.7M20 4v7h-7"/></svg>';
+  var REFRESH = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 3v4.5h-4.5"/></svg>';
   function icon(svg) { var sp = document.createElement('span'); sp.style.display = 'contents'; sp.innerHTML = svg; return sp; } // static literals only
 
   // ---- tolerant parsing of passthrough JSON ----
@@ -147,6 +151,11 @@ select.field { padding-inline: 8px; }
     var d = new Date(str(v).length === 7 ? v + '-01T00:00:00Z' : v);
     if (isNaN(d)) return str(v);
     try { return new Intl.DateTimeFormat(document.documentElement.lang || 'en', { year: '2-digit', month: 'short', timeZone: 'UTC' }).format(d); } catch (e) { return str(v); }
+  }
+
+  function fmtShort(n) {
+    try { return new Intl.NumberFormat(document.documentElement.lang || 'en', { style: 'currency', currency: 'CAD', currencyDisplay: 'narrowSymbol', notation: 'compact', maximumFractionDigits: 1 }).format(n); }
+    catch (e) { return fmtNum(Math.round(n), 0); }
   }
 
   // ---- normalisers ----
@@ -249,7 +258,7 @@ select.field { padding-inline: 8px; }
     if (stats.length) kids.push(h('div', { class: 'stats' }, stats));
     function group(title, rows) {
       if (!rows.length) return;
-      kids.push(h('div', { class: 'group' }, title));
+      kids.push(h('h2', { class: 'group' }, title));
       kids.push(h('ul', { class: 'rows', role: 'list' }, rows.map(function (a) {
         var body = [h('span', { class: 'main' }, [h('span', { class: 'name' }, a.name), h('span', { class: 'sub' }, [a.institution, a.kind].filter(Boolean).join(' · '))]),
           h('span', { class: 'amt ' + (a.liability ? 'neg' : '') }, fmtMoney(a.balance, a.currency))];
@@ -280,7 +289,7 @@ select.field { padding-inline: 8px; }
 
     var accounts = listOf(inv.accounts || [], []).map(function (a) { return { id: str(a.id || a.accountId), name: str(pick(a, ['name', 'nickname', 'accountName'])) || t('unnamed') }; }).filter(function (a) { return a.id; });
     if (accounts.length) {
-      var select = h('select', { class: 'field', 'aria-label': t('allAccounts'), style: 'margin:0 14px 10px;width:calc(100% - 28px)' },
+      var select = h('select', { class: 'field account', 'aria-label': t('allAccounts') },
         [h('option', { value: '' }, t('allAccounts'))].concat(accounts.map(function (a) { var o = h('option', { value: a.id }, a.name); if (a.id === state.posAccount) o.selected = true; return o; })));
       select.addEventListener('change', function () { setPosAccount(select.value); });
       kids.push(select);
@@ -288,14 +297,14 @@ select.field { padding-inline: 8px; }
     var alloc = listOf(inv.allocation || inv.allocations || [], []).map(function (a) { return { label: str(pick(a, ['label', 'name', 'assetClass', 'class', 'category'])), pct: pickNum(a, ['percent', 'pct', 'weight', 'percentage']), value: pickNum(a, ['value', 'marketValue', 'amount']) }; }).filter(function (a) { return a.label && (a.pct != null || a.value != null); });
     if (alloc.length) {
       var sumVal = alloc.reduce(function (acc, a) { return acc + (a.pct != null ? a.pct : a.value); }, 0) || 1;
-      kids.push(h('div', { class: 'group' }, t('allocation')));
+      kids.push(h('h2', { class: 'group' }, t('allocation')));
       kids.push(h('div', { class: 'bar', role: 'img', 'aria-label': t('allocation') }, alloc.map(function (a, i) {
         return h('span', { title: a.label, style: 'width:' + (((a.pct != null ? a.pct : a.value) / sumVal) * 100) + '%;background:' + PALETTE[i % PALETTE.length] }); })));
       kids.push(h('div', { class: 'legend' }, alloc.map(function (a, i) {
         return h('span', {}, [h('span', { class: 'dot', style: 'background:' + PALETTE[i % PALETTE.length] }), a.label + (a.pct != null ? ' ' + fmtPct(a.pct) : '')]); })));
     }
     var rows = listOf(pos, ['positions', 'holdings']).map(normPosition);
-    kids.push(h('div', { class: 'group' }, t('positions')));
+    kids.push(h('h2', { class: 'group' }, t('positions')));
     if (rows.length) {
       kids.push(h('div', { class: 'scroll' }, h('table', {}, [
         h('thead', {}, h('tr', {}, [t('symbol'), t('qty'), t('price'), t('value'), t('gain')].map(function (c) { return h('th', {}, c); }))),
@@ -311,26 +320,37 @@ select.field { padding-inline: 8px; }
     var kids = [];
     var seg = h('div', { class: 'seg', role: 'group', 'aria-label': t('range') }, [6, 12, 24, 60].map(function (m) {
       return h('button', { class: 'tab', type: 'button', 'aria-pressed': String(state.months === m), 'aria-selected': String(state.months === m), onclick: function () { setMonths(m); } }, m + ' ' + t('months')); }));
-    kids.push(h('div', { style: 'padding:10px 14px 0' }, seg));
-    if (!pts.length) { kids.push(h('div', { class: 'empty' }, state.history ? t('none') : '…')); return kids; }
+    var months = h('div', { class: 'months' }, seg);
+    if (!pts.length) { kids.push(h('div', { class: 'empty' }, state.history ? t('none') : '…'), months); return kids; }
     var last = pts[pts.length - 1], first = pts[0];
     var delta = last.worth - first.worth;
-    kids.push(h('div', { class: 'stats' }, [stat(t('worth') + ' (' + t('cad') + ')', fmtMoney(last.worth, 'CAD')), stat(t('range'), (delta >= 0 ? '+' : '') + fmtMoney(delta, 'CAD'), gainCls(delta)),
-      last.assets != null ? stat(t('assets'), fmtMoney(last.assets, 'CAD')) : null, last.liabilities != null ? stat(t('liabilities'), fmtMoney(Math.abs(last.liabilities), 'CAD'), 'neg') : null]));
-    var W = 600, H = 200, padL = 8, padR = 8, padT = 12, padB = 24;
+    kids.push(h('div', { class: 'hero' }, [
+      h('div', {}, t('worthIn')),
+      h('div', { class: 'big' }, fmtMoney(last.worth, 'CAD')),
+      h('div', {}, t(delta >= 0 ? 'up' : 'down').replace('%s', fmtMoney(Math.abs(delta), 'CAD')) + ' ' + t('inMonths').replace('%s', fmtNum(state.months)))]));
+    if (last.assets != null || last.liabilities != null) {
+      kids.push(h('div', { class: 'stats' }, [
+        last.assets != null ? stat(t('assets'), fmtMoney(last.assets, 'CAD')) : null,
+        last.liabilities != null ? stat(t('liabilities'), fmtMoney(Math.abs(last.liabilities), 'CAD'), 'neg') : null]));
+    }
+    var W = 424, H = 200, padL = 56, padR = 12, padT = 12, padB = 24;
     var min = Math.min.apply(null, pts.map(function (p) { return p.worth; })), max = Math.max.apply(null, pts.map(function (p) { return p.worth; }));
     if (min === max) { min -= 1; max += 1; }
     var xs = function (i) { return padL + (pts.length === 1 ? (W - padL - padR) / 2 : (i * (W - padL - padR)) / (pts.length - 1)); };
     var ys = function (v) { return padT + (1 - (v - min) / (max - min)) * (H - padT - padB); };
     var svg = s('svg', { class: 'line', viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': t('networth') });
+    [max, (max + min) / 2, min].forEach(function (v) {
+      svg.appendChild(s('line', { x1: padL, x2: W - padR, y1: ys(v).toFixed(1), y2: ys(v).toFixed(1) }));
+      svg.appendChild(s('text', { x: padL - 8, y: (ys(v) + 4).toFixed(1), 'text-anchor': 'end' }, fmtShort(v)));
+    });
     var path = pts.map(function (p, i) { return (i ? 'L' : 'M') + xs(i).toFixed(1) + ' ' + ys(p.worth).toFixed(1); }).join(' ');
-    svg.appendChild(s('path', { d: path + ' L' + xs(pts.length - 1).toFixed(1) + ' ' + (H - padB) + ' L' + xs(0).toFixed(1) + ' ' + (H - padB) + ' Z', fill: 'var(--accent)', opacity: '0.12' }));
-    svg.appendChild(s('path', { d: path, fill: 'none', stroke: 'var(--accent)', 'stroke-width': '2', 'stroke-linejoin': 'round' }));
+    svg.appendChild(s('path', { d: path, fill: 'none', stroke: 'var(--accent)', 'stroke-width': '2', 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
     svg.appendChild(s('text', { x: padL, y: H - 6 }, fmtMonth(first.label)));
-    var endLabel = s('text', { x: W - padR, y: H - 6, 'text-anchor': 'end' }, fmtMonth(last.label));
-    svg.appendChild(endLabel);
+    svg.appendChild(s('text', { x: W - padR, y: H - 6, 'text-anchor': 'end' }, fmtMonth(last.label)));
     pts.forEach(function (p, i) {
-      var c = s('circle', { cx: xs(i).toFixed(1), cy: ys(p.worth).toFixed(1), r: pts.length > 36 ? 2 : 3.5, fill: 'var(--accent)', tabindex: '0', 'aria-label': fmtMonth(p.label) + ': ' + fmtMoney(p.worth, 'CAD') });
+      var end = i === pts.length - 1;
+      var c = s('circle', { cx: xs(i).toFixed(1), cy: ys(p.worth).toFixed(1), r: end ? 5 : (pts.length > 36 ? 3 : 8), tabindex: '0', 'aria-label': fmtMonth(p.label) + ': ' + fmtMoney(p.worth, 'CAD') });
+      if (end) c.setAttribute('class', 'end');
       c.appendChild(s('title', {}, fmtMonth(p.label) + ': ' + fmtMoney(p.worth, 'CAD')));
       var show = function () { state.tip = fmtMonth(p.label) + ' — ' + fmtMoney(p.worth, 'CAD'); var tip = document.getElementById('tip'); if (tip) tip.textContent = state.tip; };
       c.addEventListener('mouseenter', show); c.addEventListener('focus', show); c.addEventListener('click', show);
@@ -338,6 +358,7 @@ select.field { padding-inline: 8px; }
     });
     kids.push(h('div', { class: 'chart' }, svg));
     kids.push(h('div', { class: 'tip', id: 'tip', 'aria-live': 'polite' }, state.tip));
+    kids.push(months);
     return kids;
   }
 
@@ -345,15 +366,15 @@ select.field { padding-inline: 8px; }
     if (!state.loaded) return;
     var picker = null;
     if (state.workspaces.length > 1) {
-      var select = h('select', { class: 'field', 'aria-label': t('workspace'), style: 'width:auto;max-width:160px' },
+      var select = h('select', { class: 'field', 'aria-label': t('workspace') },
         [h('option', { value: '' }, state.workspaceName || t('switchWs'))].concat(state.workspaces.map(function (w) { return h('option', { value: w.id }, str(w.name) || w.id); })));
       select.addEventListener('change', function () { if (select.value) switchWorkspace(select.value); });
       picker = select;
-    } else if (state.workspaceName) picker = h('span', { class: 'badge' }, state.workspaceName);
+    } else if (state.workspaceName) picker = h('span', { class: 'pill' }, state.workspaceName);
     var body = state.tab === 'accounts' ? accountsView() : state.tab === 'investments' ? investmentsView() : networthView();
     var card = h('div', { class: 'card' + (state.busy ? ' busy' : '') }, [
-      h('div', { class: 'card-head' }, [h('h1', {}, t('title')), h('div', { class: 'chipbar' }, [picker,
-        h('button', { class: 'icon-btn', type: 'button', 'aria-label': t('refresh'), title: t('refresh'), onclick: reload }, icon(REFRESH))])]),
+      h('div', { class: 'card-head' }, [h('h1', {}, t('title')), picker,
+        h('button', { class: 'icon-btn', type: 'button', 'aria-label': t('refresh'), title: t('refresh'), onclick: reload }, icon(REFRESH))]),
       h('div', { class: 'tabs', role: 'tablist' }, ['accounts', 'investments', 'networth'].map(function (k) {
         return h('button', { class: 'tab', type: 'button', role: 'tab', 'aria-selected': String(state.tab === k), onclick: function () { go(k); } }, t(k)); })),
       state.error ? h('div', { class: 'error', role: 'alert' }, state.error) : null

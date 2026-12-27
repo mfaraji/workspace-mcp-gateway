@@ -91,6 +91,9 @@ class ToolSpec:
     read_only_hint: bool = False
     # Further ``_meta`` entries, advertised whether or not widgets are on.
     extra_meta: dict | None = None
+    # Decides the tier of one call from its input, instead of the tool default and the user's
+    # per-tool setting (Telegram: set per channel and client). May raise ``ToolError``.
+    tier_resolver: Callable[[BaseModel, CallContext, Session], RiskTier] | None = None
 
     @property
     def default_tier(self) -> RiskTier | None:

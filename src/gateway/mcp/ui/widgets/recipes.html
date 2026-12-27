@@ -6,49 +6,56 @@
 <title>Recipes</title>
 <style>
 {{SHARED_CSS}}
-.bar { display: flex; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--border); }
+.bar { display: flex; gap: 4px; padding: 4px 18px 14px; }
 .bar .field { flex: 1; min-width: 0; }
-.cards { display: grid; gap: 8px; padding: 10px 14px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
-.rc { text-align: start; background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; cursor: pointer; display: flex; flex-direction: column; gap: 6px; }
-.rc:hover { border-color: var(--accent); }
-.rc:focus-visible { outline: 2px solid var(--accent); }
-.rc .t { font-weight: 600; overflow-wrap: anywhere; }
+.bar .icon-btn { flex: none; }
+.cards { border-top: 0; }
+.rc { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 9px 18px; text-align: start; border-top: 1px solid var(--border); cursor: pointer; }
+.rc:hover { background: var(--surface-2); }
+.rc:focus-visible { outline-offset: -3px; }
+.rc .main { flex: 1; min-width: 0; }
+.rc .t { display: block; font-weight: 600; overflow-wrap: anywhere; }
+.rc .sub { display: block; color: var(--muted); font-size: 14px; overflow-wrap: anywhere; }
 .chips { display: flex; flex-wrap: wrap; gap: 4px; }
-.chip { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; background: var(--surface); color: var(--muted); border: 1px solid var(--border); }
-button.chip { cursor: pointer; font: inherit; font-size: 12px; }
-button.chip:hover { border-color: var(--accent); color: var(--text); }
-.rate { color: var(--warn); font-size: 13px; letter-spacing: 1px; white-space: nowrap; }
+button.chip { min-width: 44px; min-height: 44px; padding: 0; border: 0; background: none; color: var(--accent); font-size: 14px; font-weight: 500; text-align: start; cursor: pointer; }
+.rate { color: var(--mark); font-size: 14px; letter-spacing: 1px; white-space: nowrap; }
 .rate .num { color: var(--muted); letter-spacing: 0; margin-inline-start: 4px; }
-.sec { padding: 10px 14px; border-top: 1px solid var(--border); }
-.sec h2 { margin: 0 0 8px; font-size: 13px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
-.meta { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 8px 14px; color: var(--muted); font-size: 13px; }
-.scaler { display: inline-flex; align-items: center; gap: 4px; }
-.scaler output { min-width: 28px; text-align: center; font-variant-numeric: tabular-nums; color: var(--text); font-weight: 600; }
+.sec { padding: 12px 18px 16px; border-top: 1px solid var(--border); }
+.sec h2 { margin: 0 0 8px; font-size: 16px; font-weight: 600; }
+.desc { padding: 0 18px 8px; overflow-wrap: anywhere; }
+.meta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 4px 18px 14px; color: var(--muted); font-size: 14px; }
+.facts { display: grid; gap: 2px; min-width: 0; }
+.scaler { display: inline-flex; align-items: center; gap: 4px; margin-inline-start: auto; padding: 0 4px; border-radius: 12px; background: var(--surface-2); color: var(--text); }
+.scaler output { min-width: 24px; text-align: center; font-variant-numeric: tabular-nums; font-weight: 600; }
+.scaler .unit { margin-inline-end: 4px; font-weight: 600; }
+.scaler .icon-btn:hover { background: var(--surface); }
 ul.ing { list-style: none; margin: 0; padding: 0; }
-ul.ing li { padding: 5px 0; border-bottom: 1px dashed var(--border); overflow-wrap: anywhere; }
-ul.ing li:last-child { border-bottom: 0; }
-.qty { font-weight: 600; font-variant-numeric: tabular-nums; margin-inline-end: 4px; }
-ol.steps { margin: 0; padding-inline-start: 22px; }
-ol.steps li { padding: 6px 0; overflow-wrap: anywhere; cursor: pointer; }
-ol.steps li.done { color: var(--muted); text-decoration: line-through; }
-.stars { display: inline-flex; }
-.stars button { background: none; border: 0; font-size: 26px; line-height: 1; min-width: 40px; min-height: 40px; cursor: pointer; color: var(--border); }
-.stars button.on, .stars button:hover { color: var(--warn); }
-.stars button:focus-visible { outline: 2px solid var(--accent); border-radius: 8px; }
-.fb { display: flex; gap: 8px; align-items: flex-start; padding: 6px 0; border-bottom: 1px dashed var(--border); }
-.fb:last-child { border-bottom: 0; }
+ul.ing li { display: flex; gap: 10px; padding: 9px 0; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
+.amount { flex: none; width: 72px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.what { flex: 1; min-width: 0; }
+ol.steps { list-style: none; margin: 0; padding: 0; counter-reset: step; }
+ol.steps li { display: flex; align-items: flex-start; gap: 12px; min-height: 44px; padding: 8px 0; overflow-wrap: anywhere; cursor: pointer; border-radius: 8px; }
+ol.steps .n { flex: none; width: 28px; height: 28px; border-radius: 50%; border: 1.5px solid var(--edge); display: grid; place-items: center; font-size: 13px; font-weight: 600; }
+ol.steps li.done { color: var(--muted); }
+ol.steps li.done .n { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+ol.steps .text { flex: 1; min-width: 0; }
+.stars { display: flex; margin-bottom: 8px; }
+.stars button { width: 44px; height: 44px; padding: 0; display: grid; place-items: center; background: none; border: 0; border-radius: 8px; cursor: pointer; color: var(--edge); }
+.stars button svg { fill: none; }
+.stars button.on, .stars button:hover { color: var(--mark); }
+.stars button.on svg, .stars button:hover svg { fill: var(--mark); }
+.fb { display: flex; gap: 10px; align-items: center; padding: 6px 0; border-top: 1px solid var(--border); }
 .fb .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.row { display: flex; gap: 6px; margin-bottom: 6px; align-items: center; }
-.row .field { min-width: 0; }
-.row .q { flex: 0 0 72px; } .row .u { flex: 0 0 84px; } .row .n { flex: 1; }
-textarea.field { padding: 8px 12px; min-height: 64px; resize: vertical; }
-label { display: block; font-size: 12px; color: var(--muted); margin: 8px 0 4px; }
-.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.foot { display: flex; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--border); justify-content: flex-end; flex-wrap: wrap; }
-.warn { margin: 10px 14px; padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, var(--warn) 16%, transparent); display: flex; gap: 8px; align-items: center; justify-content: space-between; }
-.back { font-size: 18px; }
+.row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; align-items: center; }
+.row .field { flex: 1; min-width: 0; }
+.row .q { flex: 0 0 72px; } .row .u { flex: 0 0 84px; } .row .n { flex: 1 1 110px; }
+textarea.field { min-height: 64px; }
+label { display: block; font-size: 14px; font-weight: 600; margin: 10px 0 5px; }
+.grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 12px; }
+.foot { display: flex; gap: 10px; padding: 12px 18px; border-top: 1px solid var(--border); flex-wrap: wrap; }
+.warn { margin: 10px 18px; padding: 12px; border-radius: 12px; background: var(--warn-tint); color: var(--warn); display: flex; gap: 8px; align-items: center; justify-content: space-between; }
 .busy { opacity: .55; pointer-events: none; }
-a.link { color: var(--accent); background: none; border: 0; padding: 0; cursor: pointer; font: inherit; text-decoration: underline; }
+button.link { display: inline-block; min-height: 44px; max-width: 100%; color: var(--accent); background: none; border: 0; padding: 0; cursor: pointer; text-align: start; text-decoration: underline; overflow-wrap: anywhere; }
 </style>
 </head>
 <body>
@@ -60,7 +67,7 @@ a.link { color: var(--accent); background: none; border: 0; padding: 0; cursor: 
 (function () {
   'use strict';
   var STRINGS = {
-    en: { title: 'Recipes', search: 'Search recipes…', newRecipe: 'New recipe', empty: 'No recipes found.', more: 'Load more',
+    en: { title: 'Recipes', ratedOf: 'Rated %s of 5', servingsUnit: 'servings', searchBtn: 'Search', search: 'Search recipes…', newRecipe: 'New recipe', empty: 'No recipes found.', more: 'Load more',
       back: 'Back', edit: 'Edit', del: 'Delete', servings: 'Servings', fewer: 'Fewer servings', moreServ: 'More servings',
       prep: 'Prep', cook: 'Cook', min: 'min', ingredients: 'Ingredients', steps: 'Steps', notes: 'Notes', source: 'Source',
       rating: 'Your rating', comment: 'Add a note (optional)', ratings: 'Ratings', noRatings: 'Not rated yet',
@@ -70,7 +77,7 @@ a.link { color: var(--accent); background: none; border: 0; padding: 0; cursor: 
       addIng: 'Add ingredient', addStep: 'Add step', step: 'Step', remove: 'Remove', needTitle: 'A title is required.',
       conflict: 'This recipe changed elsewhere since you opened it.', reload: 'Reload', failed: 'That did not work: ',
       rated: 'Rated', star: 'star' },
-    fa: { title: 'دستور پخت‌ها', search: 'جست‌وجوی دستور پخت…', newRecipe: 'دستور جدید', empty: 'دستور پختی پیدا نشد.', more: 'بیشتر',
+    fa: { title: 'دستور پخت‌ها', ratedOf: 'امتیاز %s از ۵', servingsUnit: 'نفر', searchBtn: 'جست‌وجو', search: 'جست‌وجوی دستور پخت…', newRecipe: 'دستور جدید', empty: 'دستور پختی پیدا نشد.', more: 'بیشتر',
       back: 'بازگشت', edit: 'ویرایش', del: 'حذف', servings: 'تعداد نفرات', fewer: 'کمتر', moreServ: 'بیشتر',
       prep: 'آماده‌سازی', cook: 'پخت', min: 'دقیقه', ingredients: 'مواد لازم', steps: 'مراحل', notes: 'یادداشت‌ها', source: 'منبع',
       rating: 'امتیاز شما', comment: 'یادداشت (اختیاری)', ratings: 'امتیازها', noRatings: 'هنوز امتیازی نیست',
@@ -106,6 +113,15 @@ a.link { color: var(--accent); background: none; border: 0; padding: 0; cursor: 
     });
     return el;
   }
+  var SVG = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
+  var PLUS = SVG + '<path d="M12 5v14M5 12h14"/></svg>';
+  var MINUS = SVG + '<path d="M5 12h14"/></svg>';
+  var CROSS = SVG + '<path d="M6 6l12 12M18 6L6 18"/></svg>';
+  var BACK = SVG + '<path d="M15 5l-7 7 7 7"/></svg>';
+  var SEARCH = SVG + '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>';
+  var CHECK = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+  var STAR = '<svg width="28" height="28" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M12 4l2.5 5.2 5.7.7-4.2 3.9 1.1 5.7L12 16.7l-5.1 2.8 1.1-5.7-4.2-3.9 5.7-.7z"/></svg>';
+  function icon(svg) { var el = document.createElement('span'); el.style.display = 'contents'; el.innerHTML = svg; return el; } // static literals only
   function num(n, o) { try { return new Intl.NumberFormat(locale, o || { maximumFractionDigits: 1 }).format(n); } catch (e) { return String(n); } }
   function uid() { return (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : 'k' + Date.now() + Math.random().toString(16).slice(2); }
   function fail(e) {
@@ -173,73 +189,89 @@ a.link { color: var(--accent); background: none; border: 0; padding: 0; cursor: 
     function go() { state.query = input.value; state.tag = ''; fetchList(false); }
     input.addEventListener('keydown', function (e) { if (e.key === 'Enter') go(); });
     var cards = state.items.map(function (r) {
-      var bits = [r.cuisine, r.category].filter(Boolean).map(function (x) { return h('span', { class: 'chip', dir: 'auto' }, x); });
+      var bits = [r.cuisine, r.category].filter(Boolean);
+      if (r.servings) bits.push(num(r.servings, { maximumFractionDigits: 0 }) + ' ' + t('servingsUnit'));
+      var tags = (r.tags || []).slice(0, 4).map(function (tg) {
+        return h('button', { class: 'chip', type: 'button', dir: 'auto', onclick: function (e) { e.stopPropagation(); state.tag = tg; state.query = ''; fetchList(false); } }, '#' + tg);
+      });
       return h('div', { class: 'rc', role: 'button', tabindex: '0', onclick: function () { openRecipe(r.id); },
-        onkeydown: function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openRecipe(r.id); } } }, [
-        h('span', { class: 't', dir: 'auto' }, r.title || '—'),
-        r.rating_avg != null ? stars(r.rating_avg) : null,
-        h('div', { class: 'chips' }, bits.concat((r.tags || []).slice(0, 4).map(function (tg) {
-          return h('button', { class: 'chip', type: 'button', dir: 'auto', onclick: function (e) { e.stopPropagation(); state.tag = tg; state.query = ''; fetchList(false); } }, '#' + tg);
-        }))),
-        r.servings ? h('span', { class: 'muted' }, t('servings') + ' ' + num(r.servings, { maximumFractionDigits: 0 })) : null
+        onkeydown: function (e) { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openRecipe(r.id); } } }, [
+        h('div', { class: 'main' }, [
+          h('span', { class: 't', dir: 'auto' }, r.title || '—'),
+          bits.length ? h('span', { class: 'sub', dir: 'auto' }, bits.join(lang === 'fa' ? '، ' : ', ')) : null,
+          tags.length ? h('div', { class: 'chips' }, tags) : null
+        ]),
+        r.rating_avg != null ? h('span', { class: 'pill blue' }, t('ratedOf').replace('%s', num(r.rating_avg))) : h('span', { class: 'pill' }, t('noRatings'))
       ]);
     });
     return [
       h('div', { class: 'card-head' }, [h('h1', {}, t('title') + (state.tag ? ' · #' + state.tag : '')),
-        h('button', { class: 'btn btn-primary', type: 'button', onclick: function () { openEdit(null); } }, '+ ' + t('newRecipe'))]),
-      h('div', { class: 'bar' }, [input, h('button', { class: 'btn', type: 'button', onclick: go }, '🔍')]),
+        h('button', { class: 'btn btn-primary', type: 'button', onclick: function () { openEdit(null); } }, [icon(PLUS), ' ' + t('newRecipe')])]),
+      h('div', { class: 'bar' }, [input, h('button', { class: 'icon-btn', type: 'button', 'aria-label': t('searchBtn'), title: t('searchBtn'), onclick: go }, icon(SEARCH))]),
       state.error ? h('div', { class: 'error', role: 'alert' }, state.error) : null,
       cards.length ? h('div', { class: 'cards' }, cards) : h('div', { class: 'empty' }, t('empty')),
-      state.next != null ? h('div', { class: 'foot' }, h('button', { class: 'btn', type: 'button', onclick: function () { fetchList(true); } }, t('more'))) : null
+      state.next != null ? h('div', { class: 'foot' }, h('button', { class: 'btn', type: 'button', style: 'width:100%', onclick: function () { fetchList(true); } }, t('more'))) : null
     ];
   }
 
+  function backGlyph() {
+    var glyph = h('span', { class: 'flip', 'aria-hidden': 'true' }, icon(BACK));
+    glyph.style.display = 'inline-grid';
+    return glyph;
+  }
   function detailView() {
     var r = state.recipe;
     var base = r.servings || null;
     var factor = base && state.servings ? state.servings / base : 1;
-    var scaler = base ? h('span', { class: 'scaler' }, [
-      h('button', { class: 'icon-btn', type: 'button', 'aria-label': t('fewer'), onclick: function () { state.servings = Math.max(1, state.servings - 1); render(); } }, '−'),
+    var scaler = base ? h('div', { class: 'scaler', role: 'group', 'aria-label': t('servings') }, [
+      h('button', { class: 'icon-btn', type: 'button', 'aria-label': t('fewer'), onclick: function () { state.servings = Math.max(1, state.servings - 1); render(); } }, icon(MINUS)),
       h('output', { 'aria-live': 'polite' }, num(state.servings, { maximumFractionDigits: 0 })),
-      h('button', { class: 'icon-btn', type: 'button', 'aria-label': t('moreServ'), onclick: function () { state.servings = state.servings + 1; render(); } }, '+')
+      h('span', { class: 'unit' }, t('servingsUnit')),
+      h('button', { class: 'icon-btn', type: 'button', 'aria-label': t('moreServ'), onclick: function () { state.servings = state.servings + 1; render(); } }, icon(PLUS))
     ]) : null;
+    function minutes(key, value) { return value != null ? t(key) + ' ' + num(value, { maximumFractionDigits: 0 }) + ' ' + t('min') : ''; }
+    var times = [minutes('prep', r.prep_time_minutes), minutes('cook', r.cook_time_minutes)].filter(Boolean).join(' / ');
+    var about = [r.cuisine, r.category].filter(Boolean).join(lang === 'fa' ? '، ' : ', ');
     var meta = h('div', { class: 'meta' }, [
-      r.cuisine ? h('span', { dir: 'auto' }, r.cuisine) : null, r.category ? h('span', { dir: 'auto' }, r.category) : null,
-      r.prep_time_minutes != null ? h('span', {}, t('prep') + ' ' + num(r.prep_time_minutes, { maximumFractionDigits: 0 }) + ' ' + t('min')) : null,
-      r.cook_time_minutes != null ? h('span', {}, t('cook') + ' ' + num(r.cook_time_minutes, { maximumFractionDigits: 0 }) + ' ' + t('min')) : null,
-      base ? h('span', {}, [t('servings') + ' ', scaler]) : null,
-      r.rating_avg != null ? stars(r.rating_avg) : null
+      h('div', { class: 'facts' }, [
+        times ? h('span', {}, times) : null,
+        about ? h('span', { dir: 'auto' }, about) : null,
+        r.rating_avg != null ? stars(r.rating_avg) : null
+      ]),
+      scaler
     ]);
     var ings = (r.ingredients || []).map(function (ing) {
       var q = ingredientQty(ing, factor);
-      return h('li', {}, [q ? h('span', { class: 'qty' }, q) : null, ing.unit ? h('span', {}, ing.unit + ' ') : null,
-        h('span', { dir: 'auto' }, ing.name + (ing.brand ? ' (' + ing.brand + ')' : '')), ing.notes ? h('span', { class: 'muted', dir: 'auto' }, ' — ' + ing.notes) : null]);
+      var amount = [q, ing.unit].filter(Boolean).join(' ');
+      return h('li', {}, [h('span', { class: 'amount' }, amount), h('span', { class: 'what' }, [
+        h('span', { dir: 'auto' }, ing.name + (ing.brand ? ' (' + ing.brand + ')' : '')), ing.notes ? h('span', { class: 'muted', dir: 'auto' }, ' — ' + ing.notes) : null])]);
     });
     var steps = (r.instructions || []).map(function (st, i) {
       return h('li', { class: state.doneSteps[i] ? 'done' : '', dir: 'auto', role: 'checkbox', tabindex: '0', 'aria-checked': String(!!state.doneSteps[i]),
         onclick: function () { state.doneSteps[i] = !state.doneSteps[i]; render(); },
-        onkeydown: function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); state.doneSteps[i] = !state.doneSteps[i]; render(); } } }, st);
+        onkeydown: function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); state.doneSteps[i] = !state.doneSteps[i]; render(); } } },
+        [h('span', { class: 'n', 'aria-hidden': 'true' }, state.doneSteps[i] ? icon(CHECK) : num(i + 1)), h('span', { class: 'text', dir: 'auto' }, st)]);
     });
     var rating = h('div', { class: 'sec' }, [h('h2', {}, t('rating')),
       h('div', { class: 'stars', role: 'radiogroup', 'aria-label': t('rating') }, [1, 2, 3, 4, 5].map(function (n) {
-        return h('button', { type: 'button', role: 'radio', 'aria-checked': 'false', 'aria-label': n + ' ' + t('star'), class: n <= state.pendingRating ? 'on' : '', onclick: function () { rate(n); } }, '★');
+        return h('button', { type: 'button', role: 'radio', 'aria-checked': 'false', 'aria-label': n + ' ' + t('star'), class: n <= state.pendingRating ? 'on' : '', onclick: function () { rate(n); } }, icon(STAR));
       })),
       h('input', { class: 'field', type: 'text', dir: 'auto', maxlength: '2000', placeholder: t('comment'), 'aria-label': t('comment'), value: state.comment,
         oninput: function (e) { state.comment = e.target.value; } })]);
     var fbs = (r.feedback || []).slice().reverse().map(function (f) {
       return h('div', { class: 'fb' }, [stars(f.rating, t('rated') + ' ' + f.rating),
         h('div', { class: 'grow', dir: 'auto' }, [f.comment || '', f.cooked_on ? h('div', { class: 'muted' }, f.cooked_on) : null]),
-        h('button', { class: 'icon-btn', type: 'button', 'aria-label': t('del'), title: t('del'), onclick: function () { removeFeedback(f); } }, '✕')]);
+        h('button', { class: 'icon-btn', type: 'button', 'aria-label': t('del'), title: t('del'), onclick: function () { removeFeedback(f); } }, icon(CROSS))]);
     });
     return [
-      h('div', { class: 'card-head' }, [
-        h('button', { class: 'icon-btn back', type: 'button', 'aria-label': t('back'), title: t('back'), onclick: function () { fetchList(false); } }, document.documentElement.dir === 'rtl' ? '→' : '←'),
+      h('div', { class: 'card-head has-back' }, [
+        h('button', { class: 'icon-btn', type: 'button', 'aria-label': t('back'), title: t('back'), onclick: function () { fetchList(false); } }, backGlyph()),
         h('h1', { dir: 'auto' }, r.title),
-        h('button', { class: 'btn', type: 'button', onclick: function () { openEdit(r); } }, t('edit')),
-        h('button', { class: 'btn btn-ghost', type: 'button', onclick: removeRecipe }, t('del'))]),
+        h('button', { class: 'btn btn-ghost', type: 'button', onclick: function () { openEdit(r); } }, t('edit')),
+        h('button', { class: 'btn btn-quiet-danger', type: 'button', onclick: removeRecipe }, t('del'))]),
       state.error ? h('div', { class: 'error', role: 'alert' }, state.error) : null,
       state.conflict ? h('div', { class: 'warn', role: 'alert' }, [h('span', {}, t('conflict')), h('button', { class: 'btn', type: 'button', onclick: function () { openRecipe(r.id); } }, t('reload'))]) : null,
-      r.description ? h('div', { class: 'meta', dir: 'auto', style: 'color:var(--text)' }, r.description) : null,
+      r.description ? h('div', { class: 'desc', dir: 'auto' }, r.description) : null,
       meta,
       ings.length ? h('div', { class: 'sec' }, [h('h2', {}, t('ingredients')), h('ul', { class: 'ing' }, ings)]) : null,
       steps.length ? h('div', { class: 'sec' }, [h('h2', {}, t('steps')), h('ol', { class: 'steps' }, steps)]) : null,
@@ -282,12 +314,12 @@ a.link { color: var(--accent); background: none; border: 0; padding: 0; cursor: 
         bind(h('input', { class: 'field q', dir: 'ltr', 'aria-label': t('qty'), placeholder: t('qty'), value: ing.q }), ing, 'q'),
         bind(h('input', { class: 'field u', dir: 'auto', 'aria-label': t('unit'), placeholder: t('unit'), value: ing.u }), ing, 'u'),
         bind(h('input', { class: 'field n', dir: 'auto', 'aria-label': t('name'), placeholder: t('name'), value: ing.n }), ing, 'n'),
-        h('button', { class: 'icon-btn', type: 'button', 'aria-label': t('remove'), onclick: function () { d.ingredients.splice(i, 1); render(); } }, '✕')]);
+        h('button', { class: 'icon-btn', type: 'button', 'aria-label': t('remove'), onclick: function () { d.ingredients.splice(i, 1); render(); } }, icon(CROSS))]);
     });
     var stepRows = d.steps.map(function (st, i) {
       var area = h('textarea', { class: 'field', dir: 'auto', rows: '2', 'aria-label': t('step') + ' ' + (i + 1), value: st });
       area.addEventListener('input', function () { d.steps[i] = area.value; });
-      return h('div', { class: 'row' }, [area, h('button', { class: 'icon-btn', type: 'button', 'aria-label': t('remove'), onclick: function () { d.steps.splice(i, 1); render(); } }, '✕')]);
+      return h('div', { class: 'row' }, [area, h('button', { class: 'icon-btn', type: 'button', 'aria-label': t('remove'), onclick: function () { d.steps.splice(i, 1); render(); } }, icon(CROSS))]);
     });
     return [
       h('div', { class: 'card-head' }, [h('h1', {}, d.isNew ? t('newRecipe') : t('edit'))]),
@@ -297,12 +329,12 @@ a.link { color: var(--accent); background: none; border: 0; padding: 0; cursor: 
         h('div', { class: 'grid2' }, [field('fCuisine', 'cuisine'), field('fCategory', 'category'), field('fServings', 'servings', { type: 'number', ltr: true }), field('fLang', 'language', { ltr: true }),
           field('fPrep', 'prep', { type: 'number', ltr: true }), field('fCook', 'cook', { type: 'number', ltr: true })]),
         field('fTags', 'tags')]),
-      h('div', { class: 'sec' }, [h('h2', {}, t('ingredients'))].concat(ingRows, [h('button', { class: 'btn', type: 'button', onclick: function () { d.ingredients.push({ q: '', u: '', n: '' }); render(); } }, '+ ' + t('addIng'))])),
-      h('div', { class: 'sec' }, [h('h2', {}, t('steps'))].concat(stepRows, [h('button', { class: 'btn', type: 'button', onclick: function () { d.steps.push(''); render(); } }, '+ ' + t('addStep'))])),
+      h('div', { class: 'sec' }, [h('h2', {}, t('ingredients'))].concat(ingRows, [h('button', { class: 'btn', type: 'button', onclick: function () { d.ingredients.push({ q: '', u: '', n: '' }); render(); } }, [icon(PLUS), ' ' + t('addIng')])])),
+      h('div', { class: 'sec' }, [h('h2', {}, t('steps'))].concat(stepRows, [h('button', { class: 'btn', type: 'button', onclick: function () { d.steps.push(''); render(); } }, [icon(PLUS), ' ' + t('addStep')])])),
       h('div', { class: 'sec' }, [field('fNotes', 'notes', { area: true }), field('fSource', 'source', { ltr: true })]),
       h('div', { class: 'foot' }, [
-        h('button', { class: 'btn', type: 'button', onclick: function () { if (d.id) openRecipe(d.id); else fetchList(false); } }, t('cancel')),
-        h('button', { class: 'btn btn-primary', type: 'button', onclick: saveDraft }, t('save'))])
+        h('button', { class: 'btn btn-main', type: 'button', onclick: saveDraft }, t('save')),
+        h('button', { class: 'btn btn-ghost', type: 'button', onclick: function () { if (d.id) openRecipe(d.id); else fetchList(false); } }, t('cancel'))])
     ];
   }
   function intOrNull(v) { v = String(v).trim(); return v === '' || isNaN(Number(v)) ? null : Math.round(Number(v)); }

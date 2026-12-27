@@ -6,13 +6,14 @@ from datetime import UTC, datetime
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from gateway.config import Settings, get_settings
-from gateway.db.models import TelegramDelivery, TelegramDestination
-from gateway.providers.base import CallContext, RiskLevel, ToolSpec
+from gateway.crypto.tokens import get_cipher
+from gateway.db.models import TelegramDelivery, TelegramDestination, TelegramPost
+from gateway.providers.base import CallContext, RiskLevel, RiskTier, ToolSpec
 from gateway.providers.registry import ToolError
 from gateway.providers.telegram.client import (
     PROVIDER,
@@ -20,7 +21,8 @@ from gateway.providers.telegram.client import (
     TelegramProviderError,
     telegram_request,
 )
-from gateway.providers.telegram.service import execution_key, get_connection
+from gateway.providers.telegram.permissions import require
+from gateway.providers.telegram.service import execution_key
 
 ParseMode = Literal["Markdown", "MarkdownV2", "HTML"]
 
@@ -42,18 +44,7 @@ class SendMessageInput(BaseModel):
 
 
 def send_message(args: SendMessageInput, ctx: CallContext, session: Session) -> Any:
-    conn = get_connection(session, ctx.user_id)
-    if conn is None:
-        raise ToolError("not_connected", "Connect Telegram in Settings before publishing.")
-    destination = session.scalar(
-        select(TelegramDestination).where(
-            TelegramDestination.connection_id == conn.id,
-            TelegramDestination.alias == args.destination.strip().lower(),
-            TelegramDestination.enabled.is_(True),
-        )
-    )
-    if destination is None:
-        raise ToolError("forbidden", "Telegram destination is not verified or enabled.")
+    destination, _ = require(session, ctx, args.destination, "send")
 
     delivery_key, content_hash = execution_key(ctx, destination.id, args.text)
     existing = session.scalar(
@@ -110,6 +101,8 @@ def send_message(args: SendMessageInput, ctx: CallContext, session: Session) -> 
     telegram_message = result.get("result", {}) if isinstance(result, dict) else {}
     delivery.status = "sent"
     delivery.telegram_message_id = str(telegram_message.get("message_id", "")) or None
+    # Telegram does not report a bot's own posts back to it, so keep them for reading here.
+    _store_own_post(session, destination, telegram_message.get("message_id"), args.text)
     session.commit()
     return {
         "status": "sent",
@@ -120,13 +113,156 @@ def send_message(args: SendMessageInput, ctx: CallContext, session: Session) -> 
     }
 
 
+def _store_own_post(
+    session: Session, destination: TelegramDestination, message_id: Any, text: str
+) -> None:
+    if not isinstance(message_id, int):
+        return
+    post = session.scalar(
+        select(TelegramPost).where(
+            TelegramPost.destination_id == destination.id,
+            TelegramPost.message_id == message_id,
+        )
+    )
+    if post is None:
+        post = TelegramPost(
+            destination_id=destination.id, message_id=message_id, posted_at=datetime.now(UTC)
+        )
+        session.add(post)
+    post.encrypted_text = get_cipher().encrypt(text)
+
+
+class EditMessageInput(BaseModel):
+    destination: str = Field(..., min_length=2, max_length=64, description="Channel alias.")
+    message_id: int = Field(..., ge=1, description="Id of a post sent through this gateway.")
+    text: str = Field(..., min_length=1, max_length=4096, description="The new full text.")
+    parse_mode: ParseMode | None = Field(
+        None, description="Optional text formatting: Markdown, MarkdownV2, or HTML."
+    )
+
+
+class DeleteMessageInput(BaseModel):
+    destination: str = Field(..., min_length=2, max_length=64, description="Channel alias.")
+    message_id: int = Field(..., ge=1, description="Id of a post sent through this gateway.")
+
+
+class ReactInput(BaseModel):
+    destination: str = Field(..., min_length=2, max_length=64, description="Channel alias.")
+    message_id: int = Field(..., ge=1, description="Id of the post to react to.")
+    emoji: str | None = Field(
+        None,
+        max_length=8,
+        description="One emoji Telegram allows as a reaction, such as a thumbs up. "
+        "Omit to remove the bot's reaction.",
+    )
+
+
+def _call(session: Session, ctx: CallContext, method: str, body: dict[str, Any]) -> None:
+    settings = get_settings()
+    token = TELEGRAM_API_KEY.get_credentials(session, ctx, settings)
+    telegram_request(settings, token, method, json=body)
+
+
+def _require_own(session: Session, destination: TelegramDestination, message_id: int) -> None:
+    sent = session.scalar(
+        select(TelegramDelivery.id).where(
+            TelegramDelivery.destination_id == destination.id,
+            TelegramDelivery.telegram_message_id == str(message_id),
+            TelegramDelivery.status == "sent",
+        )
+    )
+    if sent is None:
+        raise ToolError("forbidden", "Only posts sent through this gateway can be changed.")
+
+
+def edit_message(args: EditMessageInput, ctx: CallContext, session: Session) -> dict:
+    destination, _ = require(session, ctx, args.destination, "edit")
+    _require_own(session, destination, args.message_id)
+    body: dict[str, Any] = {
+        "chat_id": destination.chat_id,
+        "message_id": args.message_id,
+        "text": args.text,
+    }
+    if args.parse_mode is not None:
+        body["parse_mode"] = args.parse_mode
+    _call(session, ctx, "editMessageText", body)
+    post = session.scalar(
+        select(TelegramPost).where(
+            TelegramPost.destination_id == destination.id,
+            TelegramPost.message_id == args.message_id,
+        )
+    )
+    if post is not None:
+        post.encrypted_text = get_cipher().encrypt(args.text)
+        post.edited_at = datetime.now(UTC)
+    return {"status": "edited", "destination": destination.alias, "message_id": args.message_id}
+
+
+def delete_message(args: DeleteMessageInput, ctx: CallContext, session: Session) -> dict:
+    destination, _ = require(session, ctx, args.destination, "delete")
+    _require_own(session, destination, args.message_id)
+    _call(
+        session,
+        ctx,
+        "deleteMessage",
+        {"chat_id": destination.chat_id, "message_id": args.message_id},
+    )
+    session.execute(
+        delete(TelegramPost).where(
+            TelegramPost.destination_id == destination.id,
+            TelegramPost.message_id == args.message_id,
+        )
+    )
+    return {"status": "deleted", "destination": destination.alias, "message_id": args.message_id}
+
+
+def react(args: ReactInput, ctx: CallContext, session: Session) -> dict:
+    destination, _ = require(session, ctx, args.destination, "react")
+    reaction = [{"type": "emoji", "emoji": args.emoji}] if args.emoji else []
+    _call(
+        session,
+        ctx,
+        "setMessageReaction",
+        {"chat_id": destination.chat_id, "message_id": args.message_id, "reaction": reaction},
+    )
+    return {
+        "status": "reacted" if args.emoji else "reaction_removed",
+        "destination": destination.alias,
+        "message_id": args.message_id,
+    }
+
+
+def _tier_for(action: str):
+    """The tier of a call is what the user chose for that channel and client."""
+
+    def resolve(args: BaseModel, ctx: CallContext, session: Session) -> RiskTier:
+        _, mode = require(session, ctx, args.destination, action)
+        return RiskTier.MEDIUM if mode == "ask" else RiskTier.LOW
+
+    return resolve
+
+
 def _send_message_preview(args: SendMessageInput) -> str:
     snippet = args.text[:120] + ("..." if len(args.text) > 120 else "")
     return f'Send Telegram message to {args.destination}: "{snippet}"'
 
 
+def _edit_preview(args: EditMessageInput) -> str:
+    snippet = args.text[:120] + ("..." if len(args.text) > 120 else "")
+    return f'Change post {args.message_id} in {args.destination} to: "{snippet}"'
+
+
+def _delete_preview(args: DeleteMessageInput) -> str:
+    return f"Delete post {args.message_id} from {args.destination}"
+
+
+def _react_preview(args: ReactInput) -> str:
+    what = f"React {args.emoji} to" if args.emoji else "Remove the reaction from"
+    return f"{what} post {args.message_id} in {args.destination}"
+
+
 def register(registry, settings: Settings) -> None:
-    """Register Telegram send-message tool with the tool registry."""
+    """Register the Telegram tools that change a channel."""
     registry.add(
         ToolSpec(
             name="telegram_send_message",
@@ -134,13 +270,53 @@ def register(registry, settings: Settings) -> None:
             risk=RiskLevel.MUTATING,
             description=(
                 "Post a text message to one verified Telegram channel alias using the current "
-                "user's connected bot. Publishing is immediate and idempotent for the current run."
+                "user's connected bot. Publishing is immediate and idempotent for the current "
+                "run. Returns the post's message_id."
             ),
             input_model=SendMessageInput,
             handler=send_message,
-            preview_builder=None,
+            preview_builder=_send_message_preview,
             requires_confirmation=False,
+            tier_resolver=_tier_for("send"),
             # The composer widget asks "Send to <destination>?" itself before this call.
             ui_app_callable=True,
+        )
+    )
+    registry.add(
+        ToolSpec(
+            name="telegram_edit_message",
+            provider=PROVIDER,
+            risk=RiskLevel.MUTATING,
+            description="Replace the text of a channel post that was sent through this gateway.",
+            input_model=EditMessageInput,
+            handler=edit_message,
+            preview_builder=_edit_preview,
+            tier_resolver=_tier_for("edit"),
+        )
+    )
+    registry.add(
+        ToolSpec(
+            name="telegram_delete_message",
+            provider=PROVIDER,
+            risk=RiskLevel.MUTATING,
+            description=(
+                "Delete a channel post that was sent through this gateway. It cannot be restored."
+            ),
+            input_model=DeleteMessageInput,
+            handler=delete_message,
+            preview_builder=_delete_preview,
+            tier_resolver=_tier_for("delete"),
+        )
+    )
+    registry.add(
+        ToolSpec(
+            name="telegram_react",
+            provider=PROVIDER,
+            risk=RiskLevel.MUTATING,
+            description="Set or remove the bot's emoji reaction on a channel post.",
+            input_model=ReactInput,
+            handler=react,
+            preview_builder=_react_preview,
+            tier_resolver=_tier_for("react"),
         )
     )

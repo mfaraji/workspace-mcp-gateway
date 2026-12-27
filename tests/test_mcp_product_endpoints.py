@@ -203,7 +203,11 @@ def test_telegram_filter_registers_expected_telegram_tools():
     assert names == {
         "system_get_current_time",
         "telegram_list_destinations",
+        "telegram_read_posts",
         "telegram_send_message",
+        "telegram_edit_message",
+        "telegram_delete_message",
+        "telegram_react",
     }
 
 

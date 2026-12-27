@@ -8,39 +8,6 @@ function fail(error) {
   status.textContent = error.message || 'Unable to load this connection. Return to your client and try again.';
   status.classList.add('error');
 }
-const TOOL_CHECKS='#tools input.tool-check';
-function summary() {
-  const selected = [...document.querySelectorAll(`${TOOL_CHECKS}:checked`)];
-  const reads = selected.filter(i => i.dataset.risk === 'read').length;
-  document.querySelector('#summary').textContent = `${reads} read tools · ${selected.length - reads} write tools selected`;
-}
-// Read / Write / Delete buckets; a tool is a delete when its action verb is delete or trash.
-function bucketOf(tool) {
-  if (tool.risk === 'read') return 'read';
-  return /(^|_)(delete|trash)(_|$)/.test(tool.name) ? 'delete' : 'write';
-}
-const BUCKETS = [['read','Read'],['write','Write'],['delete','Delete']];
-function syncAggregate(box, checks) {
-  const on = checks.filter(c => c.checked).length;
-  box.checked = checks.length > 0 && on === checks.length;
-  box.indeterminate = on > 0 && on < checks.length;
-}
-function syncAggregates() {
-  for (const box of document.querySelectorAll('#tools input.bucket-check')) {
-    syncAggregate(box, [...box.closest('.bucket').querySelectorAll('input.tool-check')]);
-  }
-  const all = document.querySelector('#select-all');
-  if (all) syncAggregate(all, [...document.querySelectorAll(TOOL_CHECKS)]);
-  summary();
-}
-function aggregateBox(label, onToggle) {
-  const row = document.createElement('label'); row.className = 'bucket-head';
-  const box = document.createElement('input'); box.type = 'checkbox';
-  box.onchange = () => { onToggle(box.checked); syncAggregates(); };
-  const text = document.createElement('span'); text.textContent = label;
-  row.append(box, text);
-  return {row, box};
-}
 async function api(path, body) {
   const token = await clerk.session.getToken();
   const response = await fetch(path, {method:'POST', headers:{
@@ -49,47 +16,74 @@ async function api(path, body) {
   if (!response.ok) throw Error('Unable to validate this permission request. Return to your client and reconnect.');
   return response.json();
 }
+// What is switched on. Includes tools that are not shown, so an earlier choice is not lost.
+let selected = new Set();
+let clientName = 'This client';
+const open = new Set();
+const BUCKETS = [['read','Read'],['change','Change'],['delete','Delete']];
+const personal = () => context.connectors.filter(c => c.access_mode !== 'authenticated_shared' && c.tools.length);
+// Posting to Telegram is set for each channel on the Connections page, so only reading is asked here.
+const offered = c => (c.slug === 'telegram' ? c.tools.filter(t => t.bucket === 'read') : c.tools);
+
+function summary() {
+  const tools = new Map(personal().flatMap(c => c.tools).map(t => [t.name, t]));
+  const chosen = [...selected].map(name => tools.get(name)).filter(Boolean);
+  const reads = chosen.filter(t => t.bucket === 'read').length, writes = chosen.length - reads;
+  document.querySelector('#summary').textContent =
+    `${reads} read ${reads === 1 ? 'tool' : 'tools'} and ${writes} write ${writes === 1 ? 'tool' : 'tools'} selected`;
+}
+function choose(tools, value) {
+  for (const tool of tools) if (value) selected.add(tool.name); else selected.delete(tool.name);
+  renderTools();
+}
+function toolRow(tool) {
+  const on = selected.has(tool.name);
+  return el('div', {class:'tool'},
+    el('div', {class:'tool-copy'}, el('strong', {text:tool.title}), el('small', {text:tool.summary || tool.description})),
+    el('div', {class:'tool-controls'}, toggle(on, tool.title, () => choose([tool], !on))));
+}
+function bucket(connector, key, label) {
+  const tools = offered(connector).filter(t => t.bucket === key);
+  if (!tools.length) return null;
+  const count = tools.filter(t => selected.has(t.name)).length;
+  const id = `${connector.slug}:${key}`;
+  const state = count === tools.length ? true : count ? 'mixed' : false;
+  const many = personal().length > 1;
+  const details = el('details', {open: open.has(id)},
+    el('summary', {text: count && count < tools.length ? `${count} of ${tools.length} on. Choose tools`
+      : `Choose from ${tools.length} ${tools.length === 1 ? 'tool' : 'tools'}`}),
+    tools.map(toolRow));
+  details.addEventListener('toggle', () => { if (details.open) open.add(id); else open.delete(id); });
+  return el('div', {class:'ask-kind'},
+    el('div', {class:'ask-head'},
+      el('div', {}, el('strong', {text:label}), el('p', {class:'muted', text:connector.about[key]})),
+      toggle(state, many ? `${label} in ${connector.name}` : label, () => choose(tools, count !== tools.length))),
+    details);
+}
 function renderTools() {
-  const root = document.querySelector('#tools'); root.replaceChildren(); root.setAttribute('aria-busy','false');
-  if (context.connectors.some(c => c.access_mode !== 'authenticated_shared' && c.tools.length)) {
-    const {row, box} = aggregateBox('Select all permissions', on => {
-      document.querySelectorAll(TOOL_CHECKS).forEach(i => { i.checked = on; });
-    });
-    box.id = 'select-all'; row.classList.add('select-all'); root.append(row);
-  }
-  for (const connector of context.connectors) {
-    const group = document.createElement('fieldset');
-    const legend = document.createElement('legend'); legend.textContent = connector.name; group.append(legend);
-    if (connector.access_mode==='authenticated_shared') {
-      const note=document.createElement('p');note.textContent='Available to signed-in users';
-      group.append(note);root.append(group);continue;
-    }
-    for (const [key, title] of BUCKETS) {
-      const tools = connector.tools.filter(t => bucketOf(t) === key);
-      if (!tools.length) continue;
-      const bucket = document.createElement('div'); bucket.className = `bucket bucket-${key}`;
-      const {row, box} = aggregateBox(`${title} (${tools.length})`, on => {
-        bucket.querySelectorAll('input.tool-check').forEach(i => { i.checked = on; });
-      });
-      box.classList.add('bucket-check'); bucket.append(row);
-      for (const tool of tools) {
-        const label=document.createElement('label');label.className='tool';
-        const checkbox=document.createElement('input');checkbox.type='checkbox';checkbox.value=tool.name;checkbox.className='tool-check';
-        checkbox.dataset.risk=tool.risk;checkbox.checked=context.tools.includes(tool.name);checkbox.onchange=syncAggregates;
-        const copy=document.createElement('span');copy.className='tool-copy';
-        const top=document.createElement('span');top.className='tool-top';
-        const name=document.createElement('span');name.className='tool-name';
-        name.textContent=tool.name.replace(/^(telegram_|google_calendar_|google_tasks_|google_gmail_|google_drive_|apex_wealth_|apex_transactions_|apex_|recipes_|finance_|fitness_|web_)/,'').replaceAll('_',' ').replace(/^./,c=>c.toUpperCase());
-        const risk=document.createElement('span');risk.className=`risk${tool.risk==='read'?'':' write'}`;risk.textContent=key==='delete'?'Delete':tool.risk==='read'?'Read':'Write';
-        const description=document.createElement('span');description.className='tool-description';description.textContent=tool.description;
-        const code=document.createElement('span');code.className='tool-code';code.textContent=tool.name;
-        top.append(name,risk);copy.append(top,description,code);label.append(checkbox,copy);bucket.append(label);
-      }
-      group.append(bucket);
-    }
-    root.append(group);
-  }
-  syncAggregates();
+  const root = document.querySelector('#tools');
+  const focused = document.activeElement?.getAttribute('aria-label');
+  const many = personal().length > 1;
+  const cards = context.connectors.map(connector => {
+    const shared = connector.access_mode === 'authenticated_shared';
+    const rows = shared ? [el('div', {class:'ask-kind muted', text:'Open to every signed-in user. There is nothing to choose.'})]
+      : BUCKETS.map(([key, label]) => bucket(connector, key, label));
+    return el('section', {class:'card'},
+      el('div', {class:'card-title', text: many || shared ? connector.name : 'What may it do?'}), rows);
+  });
+  root.replaceChildren(...cards);
+  root.setAttribute('aria-busy','false');
+  if (focused) root.querySelector(`[aria-label="${CSS.escape(focused)}"]`)?.focus();
+  summary();
+}
+function cable(slug) {
+  const end = (name, mark) => el('div', {class:'cable-end'}, el('span', {}, icon(mark, 28)), name);
+  const line = svg('svg', {viewBox:'0 0 200 64', preserveAspectRatio:'none', 'aria-hidden':'true'},
+    svg('path', {d:'M4 32C60 32 60 56 100 56S140 32 196 32', fill:'none', stroke:'#F0AE1E', 'stroke-width':'5',
+      'stroke-linecap':'round', 'vector-effect':'non-scaling-stroke'}));
+  const one = personal().length === 1 ? personal()[0] : null;
+  document.querySelector('#cable').replaceChildren(end(clientName, 'chat'), line,
+    end(one ? one.name : 'Workspace', CONNECTOR_ICONS[one?.slug || slug] || 'plus'));
 }
 async function start() {
   for (const key of ['client_id','redirect_uri','scope','resource','state','code_challenge','code_challenge_method']) {
@@ -121,7 +115,8 @@ async function start() {
     await clerk.redirectToSignIn({redirectUrl:window.location.href});return;
   }
   const info=await clerk.oauthApplication.getConsentInfo({oauthClientId:clientId,redirectUri:redirect,scope:params.get('scope')||undefined});
-  document.querySelector('#app-name').textContent=info.oauthApplicationName;
+  clientName=info.oauthApplicationName;
+  document.querySelector('#app-name').textContent=clientName;
   document.querySelector('#account').textContent=clerk.user.primaryEmailAddress?.emailAddress||clerk.user.username||clerk.user.id;
   document.querySelector('#redirect-domain').textContent=info.redirectDomain||new URL(redirect).hostname;
   document.querySelector('#redirect-url').textContent=redirect;
@@ -129,8 +124,8 @@ async function start() {
   if (sharedOnly || clientId===config.browser_client_id || !resource || !(resource===config.resource_root || resource.startsWith(config.resource_root+'/'))) {
     if (!sharedOnly && clientId!==config.browser_client_id && (params.get('scope')||'').split(' ').includes('mcp:tools')) throw Error('The client must request a connector resource. Reconnect using its MCP endpoint.');
     // Unrelated OAuth applications keep Clerk's prebuilt consent and organization handling.
-    form.hidden=true;document.querySelector('#title').textContent='Review account access.';
-    if (sharedOnly) document.querySelector('#resource-name').textContent='shared data, available to signed-in users';
+    form.hidden=true;document.querySelector('#cable').hidden=true;
+    document.querySelector('#title').textContent=sharedOnly?`${clientName} wants to use shared data`:'Review account access';
     clerk.mountOAuthConsent(document.querySelector('#native-consent'));return;
   }
   if (info.scopes.some(s=>s.scope==='user:org:read')) throw Error('Organization access must use the standard Clerk consent flow.');
@@ -139,10 +134,11 @@ async function start() {
     const item=document.createElement('li');item.textContent=scope.description?`${scope.description} (${scope.scope})`:scope.scope;scopes.append(item);
   }
   context=await api('/api/consent/context',{client_id:clientId,redirect_uri:redirect,resource,scope:params.get('scope')||''});
-  const name=context.connectors.length===1?context.connectors[0].name:'Workspace connectors';
-  document.querySelector('#title').textContent=`Choose your ${name} permissions.`;
-  document.querySelector('#connection-name').textContent=name;
-  document.querySelector('#resource-name').textContent=name;
+  const name=context.connectors.length===1?context.connectors[0].name:'connected services';
+  document.querySelector('#title').textContent=`${clientName} wants to use your ${name}`;
+  selected=new Set(context.tools);
+  if (context.new) personal().flatMap(c=>c.tools).filter(t=>t.bucket==='read').forEach(t=>selected.add(t.name));
+  cable(requestedResource.split('/').pop());
   renderTools();allow.disabled=false;deny.disabled=false;
 }
 function submitToClerk(consented) {
@@ -164,9 +160,10 @@ form.addEventListener('submit',async event=>{
   try {
     if (consented) {
       status.textContent='Saving permissions and returning to your client…';
-      await api('/api/consent/approve',{intent:context.intent,tools:[...document.querySelectorAll(`${TOOL_CHECKS}:checked`)].map(i=>i.value)});
+      await api('/api/consent/approve',{intent:context.intent,tools:[...selected].filter(name=>personal().some(c=>c.tools.some(t=>t.name===name)))});
     }
     submitToClerk(consented);
   } catch(error) {fail(error);busy=false;allow.disabled=false;deny.disabled=false;}
 });
+document.querySelector('#brand').replaceWith(brand());
 start().catch(fail);

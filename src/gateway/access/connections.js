@@ -1,425 +1,640 @@
+// The Connections page: one row per service, with its accounts and what each one shares.
+'use strict';
+
 let csrf = '';
-const cards = document.querySelector('#cards');
-const statusLine = document.querySelector('#status');
-const noticeLine = document.querySelector('#notice');
-const labels = {
-  connected: 'Connected',
-  not_connected: 'Not connected',
-  reauth_required: 'Needs reauthorization',
-  available: 'Available',
-  not_configured: 'Not configured'
-};
-
-function message(text, error = false) {
-  statusLine.textContent = text;
-  statusLine.classList.toggle('error', error);
-}
-
-function el(tag, props = {}, ...children) {
-  const node = Object.assign(document.createElement(tag), props);
-  node.append(...children);
-  return node;
-}
-
-async function call(method, url, body) {
-  return (await request(method, url, body)).json().catch(() => ({}));
-}
-
-async function request(method, url, body) {
-  const response = await fetch(url, {
-    method,
-    headers: { 'X-CSRF-Token': csrf, ...(body ? { 'Content-Type': 'application/json' } : {}) },
-    body: body ? JSON.stringify(body) : undefined
-  });
-  if (!response.ok) {
-    let detail = '';
-    try {
-      const d = (await response.json()).detail;
-      detail = typeof d === 'string' ? d : Array.isArray(d) ? d.map(x => x.msg).join('; ') : '';
-    } catch { /* ignore */ }
-    throw Error(detail || `Request failed (${response.status})`);
-  }
-  return response;
-}
-
-async function act(label, fn) {
-  message(`${label}…`);
-  try {
-    await fn();
-    message(`${label} done.`);
-    await load();
-  } catch (error) {
-    message(error.message, true);
-  }
-}
-
-function inputRow(c, placeholder, send) {
-  const input = el('input', { type: 'password', placeholder, autocomplete: 'off' });
-  const row = el('div', { className: 'inline-form' }, input,
-    el('button', { className: 'primary', textContent: 'Save' }),
-    el('button', { className: 'text-button', textContent: 'Cancel' }));
-  const [save, cancel] = row.querySelectorAll('button');
-  save.onclick = () => input.value.trim() && act(`Saving ${c.name}`, () => send(input.value.trim()));
-  cancel.onclick = () => row.remove();
-  return row;
-}
-
+const groups = document.querySelector('#groups');
 const POOL = '/api/web-search/tokens';
 const PROVIDERS = ['tavily', 'firecrawl', 'exa', 'linkup'];
+const SECTIONS = [
+  { title: 'Google Workspace', note: 'Sign in per service, or connect one account to all four.',
+    slugs: ['gmail', 'calendar', 'drive', 'tasks'], bundle: 'google' },
+  { title: 'Money', note: 'From your Apex workspaces.', slugs: ['apex', 'apex-wealth'] },
+  { title: 'Your other services', note: 'Each uses your own bot, key or data.',
+    slugs: ['telegram', 'fitness', 'recipes'] },
+  { title: 'Shared with everyone', note: 'The same data for every signed-in user. No account needed.',
+    slugs: ['finance', 'web'] }
+];
 
-function poolNote(panel, text, error = false) {
-  const note = panel.querySelector('.pool-note');
-  note.textContent = text;
-  note.classList.toggle('error', error);
-}
+const api = (method, url, body) => request(method, url, csrf, body);
 
-// Runs a pool action, refreshes only the pool list (the panel stays open) and reports inline.
-async function poolAct(panel, label, fn) {
-  poolNote(panel, `${label}…`);
+async function act(label, fn) {
+  toast(`${label}…`);
   try {
     await fn();
-    await refreshPool(panel);
-    poolNote(panel, `${label} done.`);
-    return true;
+    toast(`${label}: done.`);
+    await load();
   } catch (error) {
-    poolNote(panel, error.message, true);
-    return false;
+    toast(error.message, true);
   }
 }
 
-function poolRow(t, panel) {
-  const group = t.source === 'env' ? (t.backup ? 'set in .env · backup' : 'set in .env') : 'added here';
-  const budget = t.limit ? `${t.used} / ${t.limit} ${t.unit}` : `${t.used} ${t.unit}`;
-  const until = t.until ? ` until ${t.until.slice(0, 16).replace('T', ' ')}Z` : '';
-  const row = el('li', { className: 'pool-row' },
-    el('span', { className: 'pool-name', textContent: `${t.provider} · ${t.nickname}` }),
-    el('span', { className: 'muted', textContent: group }),
-    el('span', { className: `pill ${t.status === 'working' ? 'available' : 'reauth_required'}`,
-      textContent: t.status.replace(/_/g, ' ') + until }),
-    el('span', { className: 'muted', textContent: `${budget} this month` }));
-  const path = `${POOL}/${encodeURIComponent(t.provider)}/${encodeURIComponent(t.nickname)}`;
-  if (t.status !== 'working') {
-    row.append(el('button', { type: 'button', className: 'secondary', textContent: 'Reset',
-      onclick: () => poolAct(panel, 'Resetting token', () => call('POST', `${path}/reset`)) }));
+function copyUrl(url) {
+  return el('button', { type: 'button', class: 'copy', 'aria-label': `Copy the address ${url}`,
+    onclick: async () => {
+      try { await navigator.clipboard.writeText(url); toast('Address copied.'); }
+      catch { toast('Copy failed.', true); }
+    } }, new URL(url).pathname, icon('copy', 15));
+}
+
+function stateOf(c) {
+  const count = `${c.tool_count} ${c.tool_count === 1 ? 'tool' : 'tools'}`;
+  const extra = c.read_only ? ', read only' : '';
+  if (c.status === 'connected' && c.action) return ['on', `Connected, ${count}${extra}`];
+  if (c.status === 'connected' || c.status === 'available') return ['on', `Ready, ${count}${extra}`];
+  if (c.status === 'reauth_required') return ['warn', `Sign-in expired, ${count}${extra}`];
+  if (c.status === 'not_configured') return ['off', `Not set up on this gateway, ${count}`];
+  return ['off', `Not connected, ${count}${extra}`];
+}
+
+// --- Google accounts -----------------------------------------------------------------------
+
+const oauthStart = product => `/oauth/google/start?product=${encodeURIComponent(product)}`;
+const connectionUrl = a => `/oauth/google/connections/${encodeURIComponent(a.id)}`;
+
+function sharingLine(a, c) {
+  if (a.status === 'reauth_required') {
+    return el('div', { class: 'account-share warn', text: `Google ended this sign-in, so ${c.name.replace('Google ', '')} is paused.` });
   }
-  if (t.source === 'ui') {
-    row.append(el('button', { type: 'button', className: 'secondary danger', textContent: 'Remove',
-      onclick: () => confirm(`Remove ${t.provider} token ${t.nickname}?`)
-        && poolAct(panel, 'Removing token', () => call('DELETE', path)) }));
+  const sharing = a.sharing;
+  if (!sharing) return null;
+  const line = el('div', { class: 'account-share' });
+  const strong = names => el('strong', { text: names.join(', ') });
+  if (a.sharing_kind === 'drive') {
+    if (sharing.mode !== 'folders') line.append('Shares the whole Drive');
+    else if (sharing.folders.length) line.append('Shares folders ', strong(sharing.folders.map(f => f.name)));
+    else line.append('Shares nothing: no folder chosen');
+  } else if (sharing.mode === 'all') line.append('Shares all mail');
+  else line.append(sharing.labels.length > 1 ? 'Shares labels ' : 'Shares label ', strong(sharing.labels));
+  return line;
+}
+
+function accountRow(c, a, body) {
+  const name = a.email || 'Unknown account';
+  const row = el('div', { class: 'account' }, el('div', { class: 'account-who' },
+    el('div', { class: 'account-mail' }, name,
+      a.is_default && c.accounts.length > 1 ? el('span', { class: 'pill', text: 'Default' }) : null),
+    sharingLine(a, c)));
+  if (a.status === 'reauth_required') {
+    row.append(el('a', { class: 'btn primary', href: oauthStart(c.slug), text: 'Sign in again' }));
   }
+  if (!a.is_default && a.status === 'connected' && c.accounts.length > 1) {
+    row.append(button('Make default', 'quiet', () =>
+      act('Changing the default account', () => api('POST', `${connectionUrl(a)}/default`))));
+  }
+  if (a.sharing && a.status === 'connected') {
+    const open = button('Sharing', '', () => (a.sharing_kind === 'drive'
+      ? driveSharing(a) : gmailSharing(a, open, body)), { 'aria-expanded': 'false' });
+    row.append(open);
+  }
+  row.append(button('Disconnect', 'quiet-danger', async () => {
+    const yes = await confirmDialog({
+      title: `Disconnect ${name} from ${c.name}?`,
+      body: 'Assistants lose access to it straight away. Nothing in the account is touched, and you can connect again later.',
+      confirm: 'Disconnect', cancel: 'Keep connected', danger: true
+    });
+    if (yes) act('Disconnecting', () => api('POST', `${connectionUrl(a)}/disconnect`));
+  }, { 'aria-label': `Disconnect ${name}` }));
   return row;
 }
 
-async function refreshPool(panel) {
-  const response = await fetch(POOL, { cache: 'no-store' });
-  if (!response.ok) throw Error('Could not load tokens.');
-  const { tokens } = await response.json();
-  panel.querySelector('.pool-list').replaceChildren(...(tokens.length
-    ? tokens.map(t => poolRow(t, panel))
-    : [el('li', { className: 'muted', textContent: 'No tokens yet.' })]));
+function radio(name, checked, title, note) {
+  const input = el('input', { type: 'radio', name, checked });
+  return { input, node: el('label', { class: 'choice' }, input,
+    el('span', {}, el('strong', { text: title }), el('small', { text: note }))) };
 }
 
-async function openPool(card) {
-  const existing = card.querySelector('.pool');
-  if (existing) { existing.remove(); return; }
-  const provider = el('select', { required: true },
-    ...PROVIDERS.map(p => el('option', { value: p, textContent: p })));
-  const nickname = el('input', { type: 'text', placeholder: 'Nickname (e.g. second)',
-    autocomplete: 'off', maxLength: 64 });
-  const token = el('input', { type: 'password', placeholder: 'API token',
-    autocomplete: 'new-password', maxLength: 512 });
-  const form = el('form', { className: 'inline-form', noValidate: true }, provider, nickname, token,
-    el('button', { type: 'submit', className: 'primary', textContent: 'Add token' }));
-  const panel = el('div', { className: 'pool' },
-    el('ul', { className: 'pool-list' }, el('li', { className: 'muted', textContent: 'Loading…' })),
-    el('p', { className: 'pool-note', role: 'status' }),
-    form,
-    el('p', { className: 'muted pool-hint',
-      textContent: 'Nickname: lowercase letters, digits, - or _, starting with a letter. '
-        + 'Use a key from a separate account: quota is per account.' }));
-  form.onsubmit = async event => {
+function chipList(entries, remove) {
+  return entries.map(([key, label]) => el('span', { class: 'chip' }, label,
+    el('button', { type: 'button', 'aria-label': `Remove ${label}`, onclick: () => remove(key) }, icon('x', 16))));
+}
+
+async function gmailSharing(a, open, body) {
+  const existing = body.querySelector(`[data-for="${a.id}"]`);
+  if (existing) { existing.remove(); open.setAttribute('aria-expanded', 'false'); return; }
+  const url = `${connectionUrl(a)}/gmail-sharing`;
+  let data;
+  try { data = await api('GET', url); }
+  catch { toast('Could not load Gmail labels. Try connecting Gmail again.', true); return; }
+  const chosen = new Set(data.sharing.labels);
+  const name = `gmail-${a.id}`;
+  const some = radio(name, data.sharing.mode !== 'all', 'Only mail with these labels',
+    'Everything else stays invisible, as if it did not exist.');
+  const all = radio(name, data.sharing.mode === 'all', 'All mail', 'Every message in this account.');
+  const chips = el('div', { class: 'chips' });
+  const search = el('input', { type: 'search', class: 'field', 'aria-label': 'Search labels',
+    placeholder: `Search ${data.labels.length} labels` });
+  const list = el('ul', { class: 'checks' });
+  const draw = () => {
+    chips.replaceChildren(...chipList([...chosen].map(x => [x, x]), key => { chosen.delete(key); draw(); }));
+    const words = search.value.trim().toLowerCase();
+    const shown = data.labels.filter(x => x.toLowerCase().includes(words));
+    list.replaceChildren(...shown.map(label => el('li', {}, el('label', {},
+      el('input', { type: 'checkbox', checked: chosen.has(label), onchange: event => {
+        if (event.target.checked) chosen.add(label); else chosen.delete(label);
+        chips.replaceChildren(...chipList([...chosen].map(x => [x, x]), key => { chosen.delete(key); draw(); }));
+      } }), label))));
+    if (!shown.length) {
+      list.append(el('li', { class: 'muted', text: data.labels.length ? 'No label matches.' : 'No labels yet. Create one in Gmail first.' }));
+    }
+  };
+  search.addEventListener('input', draw);
+  const picker = el('div', { class: 'indent' }, chips, search, list);
+  const sync = () => { picker.hidden = all.input.checked; };
+  some.input.addEventListener('change', sync);
+  all.input.addEventListener('change', sync);
+  const panel = el('div', { class: 'sharing' },
+    el('h3', { text: `What can assistants read in ${a.email || 'this account'}?` }),
+    some.node, picker, all.node,
+    el('div', { class: 'row-buttons' },
+      button('Save', 'primary', async () => {
+        if (all.input.checked) {
+          const yes = await confirmDialog({
+            title: `Share all mail in ${a.email || 'this account'}?`,
+            body: 'Assistants with Gmail access will be able to read every message, not just labelled ones.',
+            confirm: 'Share all mail', cancel: 'Keep my labels'
+          });
+          if (yes) act('Saving sharing', () => api('PUT', url, { mode: 'all', confirm: true }));
+          return;
+        }
+        if (!chosen.size) { toast('Choose at least one label.', true); return; }
+        act('Saving sharing', () => api('PUT', url, { mode: 'labels', labels: [...chosen] }));
+      }),
+      button('Cancel', 'quiet', () => { panel.remove(); open.setAttribute('aria-expanded', 'false'); })));
+  panel.dataset.for = a.id;
+  draw();
+  sync();
+  body.append(panel);
+  open.setAttribute('aria-expanded', 'true');
+}
+
+async function driveSharing(a) {
+  const base = connectionUrl(a);
+  let data;
+  try { data = await api('GET', `${base}/drive-sharing`); }
+  catch { toast('Could not load Drive sharing. Connect Google Drive again and retry.', true); return; }
+  const max = data.max_folders || 25;
+  const chosen = new Map(data.sharing.folders.map(f => [f.id, f.name]));
+  const name = `drive-${a.id}`;
+  const some = radio(name, data.sharing.mode === 'folders', 'Only these folders', '');
+  const whole = radio(name, data.sharing.mode !== 'folders', 'Whole Drive', 'Every file this account can open.');
+  const counter = some.node.querySelector('small');
+  const chips = el('div', { class: 'chips' });
+  const search = el('input', { type: 'search', class: 'field', 'aria-label': 'Search folders', placeholder: 'Search folders' });
+  const location = el('select', { class: 'field', 'aria-label': 'Where to look' },
+    el('option', { value: '', text: 'All locations' }));
+  const crumbs = el('div', { class: 'crumbs' });
+  const list = el('ul', { class: 'checks' });
+  const note = el('p', { class: 'muted' });
+  let trail = [];
+  let turn = 0;
+
+  const drawChosen = () => {
+    counter.textContent = `Subfolders are included. ${chosen.size} of ${max} folders chosen.`;
+    chips.replaceChildren(...chipList([...chosen], id => { chosen.delete(id); drawChosen(); show(); }));
+  };
+  const listing = (parent, words) => api('GET',
+    `${base}/drive-folders?parent=${encodeURIComponent(parent)}&q=${encodeURIComponent(words)}`);
+  const crumb = (label, path) => button(label, 'quiet', () => { search.value = ''; location.value = ''; trail = path; show(); });
+
+  // Draws the folder being browsed, or the search results. A late answer is dropped.
+  async function show() {
+    const mine = ++turn;
+    const words = search.value.trim();
+    const parent = words ? location.value : (trail.length ? trail[trail.length - 1].id : '');
+    crumbs.replaceChildren(crumb('All locations', []));
+    if (words) crumbs.append('/', el('span', { text: 'Search results' }));
+    else trail.forEach((step, i) => crumbs.append('/', crumb(step.name, trail.slice(0, i + 1))));
+    list.replaceChildren(el('li', { class: 'muted', text: 'Loading folders…' }));
+    note.textContent = '';
+    let result;
+    try { result = await listing(parent, words); }
+    catch (error) {
+      if (mine === turn) list.replaceChildren(el('li', { class: 'error-text', text: error.message }));
+      return;
+    }
+    if (mine !== turn) return;
+    const folders = result.folders || [];
+    list.replaceChildren(...folders.map(folder => {
+      const box = folder.choosable ? el('input', { type: 'checkbox', checked: chosen.has(folder.id), onchange: event => {
+        if (event.target.checked && chosen.size >= max) {
+          event.target.checked = false;
+          toast(`Choose at most ${max} folders.`, true);
+          return;
+        }
+        if (event.target.checked) chosen.set(folder.id, folder.name); else chosen.delete(folder.id);
+        drawChosen();
+      } }) : null;
+      return el('li', {}, el('label', { class: 'folder-name' }, box, icon('folder', 18), folder.name),
+        el('button', { type: 'button', class: 'open-folder', 'aria-label': `Open ${folder.name}`, onclick: () => {
+          trail = words ? [folder] : [...trail, folder];
+          search.value = '';
+          show();
+        } }, icon('right', 18)));
+    }));
+    if (!folders.length) list.append(el('li', { class: 'muted', text: words ? 'No folder matches.' : 'No subfolders.' }));
+    if (result.truncated) note.textContent = 'Only the first 200 folders are shown. Search to find others.';
+  }
+
+  let timer;
+  search.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(show, 300); });
+  location.addEventListener('change', () => {
+    const picked = location.options[location.selectedIndex];
+    trail = location.value ? [{ id: location.value, name: picked.textContent }] : [];
+    show();
+  });
+  const picker = el('div', { class: 'indent' }, chips, el('div', { class: 'filters' }, search, location),
+    el('div', { class: 'browser' }, crumbs, list), note);
+  const sync = () => { picker.hidden = whole.input.checked; };
+  some.input.addEventListener('change', sync);
+  whole.input.addEventListener('change', sync);
+
+  openDialog('Which files can assistants see?', close => [
+    el('h2', { text: 'Which files can assistants see?' }),
+    el('p', { class: 'muted', text: `Google Drive for ${a.email || 'this account'}` }),
+    some.node, picker, whole.node,
+    el('div', { class: 'row-buttons' },
+      button('Save', 'primary', async () => {
+        if (whole.input.checked) {
+          const yes = await confirmDialog({
+            title: `Share the whole Drive of ${a.email || 'this account'}?`,
+            body: 'Assistants with Drive access will be able to see every file, not just chosen folders.',
+            confirm: 'Share whole Drive', cancel: 'Keep my folders'
+          });
+          if (!yes) return;
+          close();
+          act('Saving sharing', () => api('PUT', `${base}/drive-sharing`, { mode: 'all', confirm: true }));
+          return;
+        }
+        if (!chosen.size) { toast('Choose at least one folder.', true); return; }
+        close();
+        act('Saving sharing', () => api('PUT', `${base}/drive-sharing`, { mode: 'folders', folders: [...chosen.keys()] }));
+      }),
+      button('Cancel', 'quiet', close))
+  ]);
+  drawChosen();
+  sync();
+  await show();
+  if (!location.isConnected) return;
+  try {
+    const roots = await listing('', '');
+    location.append(...(roots.folders || []).map(f => el('option', { value: f.id, text: f.name })));
+  } catch { /* the filter stays at all locations */ }
+}
+
+// --- keys, bot and search tokens -------------------------------------------------------------
+
+function secretDialog({ title, note, label, save, action }) {
+  const input = el('input', { type: 'password', class: 'field', autocomplete: 'off', id: 'secret' });
+  const problem = el('p', { class: 'error-text', role: 'alert' });
+  openDialog(title, close => {
+    const submit = button(action, 'primary', null, { type: 'submit' });
+    const form = el('form', { class: 'dialog-form', noValidate: true },
+      el('label', { class: 'labelled', for: 'secret' }, label), input, problem,
+      el('div', { class: 'row-buttons' }, submit, button('Cancel', 'quiet', close)));
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      const value = input.value.trim();
+      if (!value) return;
+      submit.disabled = true;
+      try {
+        await save(value);
+        close();
+        toast(`${title}: done.`);
+        await load();
+      } catch (error) {
+        input.classList.add('bad');
+        problem.textContent = error.message;
+        submit.textContent = 'Try again';
+        submit.disabled = false;
+      }
+    });
+    return [el('h2', { text: title }), el('p', { class: 'muted', text: note }), form];
+  }, 'small');
+  input.focus();
+}
+
+function connectBot(replacing) {
+  secretDialog({
+    title: replacing ? 'Replace the Telegram bot' : 'Connect Telegram',
+    note: 'Paste the token BotFather gave you for your bot. It is stored encrypted and never shown to an assistant.',
+    label: 'Bot token', action: replacing ? 'Replace bot' : 'Connect Telegram',
+    save: token => api('PUT', '/api/telegram/connection', { bot_token: token })
+  });
+}
+
+function connectKey(c) {
+  secretDialog({
+    title: `Connect ${c.name}`,
+    note: 'Paste the API key from your wger account settings. It is stored encrypted and never shown to an assistant.',
+    label: 'API key', action: `Connect ${c.name}`,
+    save: key => api('PUT', `/api/${encodeURIComponent(c.slug)}/connection`, { api_key: key })
+  });
+}
+
+function searchTokens() {
+  const rows = el('tbody');
+  const note = el('p', { class: 'status', role: 'status' });
+  const say = (text, error = false) => { note.textContent = text; note.classList.toggle('error', error); };
+  const run = async (label, fn) => {
+    say(`${label}…`);
+    try { await fn(); await refresh(); say(`${label}: done.`); return true; }
+    catch (error) { say(error.message, true); return false; }
+  };
+  const refresh = async () => {
+    const { tokens } = await api('GET', POOL);
+    rows.replaceChildren(...tokens.map(t => {
+      const path = `${POOL}/${encodeURIComponent(t.provider)}/${encodeURIComponent(t.nickname)}`;
+      const source = t.source === 'env' ? (t.backup ? 'Set in .env, backup' : 'Set in .env') : 'Added here';
+      const kind = t.status === 'working' ? 'blue' : t.status === 'invalid' ? 'red' : 'amber';
+      const status = t.status === 'invalid' ? 'Token refused' : t.status.replace(/_/g, ' ').replace(/^./, c => c.toUpperCase());
+      const until = t.until ? ` until ${t.until.slice(0, 16).replace('T', ' ')}Z` : '';
+      return el('tr', {},
+        el('td', {}, el('div', { text: `${t.provider}, ${t.nickname}` }), el('div', { class: 'muted', text: source })),
+        el('td', {}, el('span', { class: `pill ${kind}`, text: status + until })),
+        el('td', { text: t.limit ? `${t.used} of ${t.limit} ${t.unit}` : `${t.used} ${t.unit}` }),
+        el('td', {}, el('div', { class: 'row-buttons' },
+          t.status !== 'working' ? button('Reset', '', () => run('Resetting token', () => api('POST', `${path}/reset`))) : null,
+          t.source === 'ui' ? button('Remove', 'quiet-danger', async () => {
+            const yes = await confirmDialog({ title: `Remove the ${t.provider} token ${t.nickname}?`,
+              body: 'Searches stop using it.', confirm: 'Remove', danger: true });
+            if (yes) run('Removing token', () => api('DELETE', path));
+          }) : null)));
+    }));
+    if (!tokens.length) rows.append(el('tr', {}, el('td', { class: 'muted', colSpan: 4, text: 'No tokens yet.' })));
+  };
+  const provider = el('select', { class: 'field' }, PROVIDERS.map(p => el('option', { value: p, text: p })));
+  const nickname = el('input', { type: 'text', class: 'field', placeholder: 'second', autocomplete: 'off', maxLength: 64 });
+  const token = el('input', { type: 'password', class: 'field', autocomplete: 'new-password', maxLength: 512 });
+  const form = el('form', { class: 'token-form', noValidate: true },
+    el('label', { class: 'labelled' }, 'Provider', provider),
+    el('label', { class: 'labelled' }, 'Nickname', nickname),
+    el('label', { class: 'labelled' }, 'API token', token),
+    button('Add token', 'primary', null, { type: 'submit' }));
+  form.addEventListener('submit', async event => {
     event.preventDefault();
     const name = nickname.value.trim().toLowerCase();
     const secret = token.value.trim();
-    if (!name || !secret) { poolNote(panel, 'Enter a nickname and an API token.', true); return; }
-    if (secret.length < 10) { poolNote(panel, 'That token looks too short.', true); return; }
-    const added = await poolAct(panel, 'Adding token', () =>
-      call('POST', POOL, { provider: provider.value, nickname: name, token: secret }));
-    if (added) { nickname.value = ''; token.value = ''; }
-  };
-  card.append(panel);
-  panel.scrollIntoView?.({ block: 'nearest' });
-  try { await refreshPool(panel); } catch (error) { poolNote(panel, error.message, true); }
-}
-
-function actions(c, card) {
-  const box = el('div', { className: 'card-actions' });
-  const connected = c.status === 'connected';
-  if (c.action === 'oauth') {
-    const product = encodeURIComponent(c.oauth_product || c.slug);
-    box.append(el('a', {
-      className: 'primary link-button',
-      href: `/oauth/google/start?product=${product}`,
-      textContent: c.bundle ? 'Connect an account to all'
-        : (c.accounts && c.accounts.length ? 'Add account' : 'Connect')
-    }));
-  } else if (c.action === 'bot_token') {
-    box.append(el('button', {
-      className: 'secondary', textContent: connected ? 'Replace bot' : 'Connect bot',
-      onclick: () => card.append(inputRow(c, 'Paste bot token',
-        token => call('PUT', '/api/telegram/connection', { bot_token: token })))
-    }));
-    if (connected) {
-      box.append(el('button', {
-        className: 'text-button', textContent: 'Disconnect',
-        onclick: () => act('Disconnecting Telegram', () => call('DELETE', '/api/telegram/connection'))
-      }));
+    if (!name || secret.length < 10) { say('Enter a nickname and a full API token.', true); return; }
+    if (await run('Adding token', () => api('POST', POOL, { provider: provider.value, nickname: name, token: secret }))) {
+      nickname.value = '';
+      token.value = '';
     }
-  } else if (c.action === 'token_pool') {
-    box.append(el('button', { className: 'secondary', textContent: 'Manage search tokens',
-      onclick: () => openPool(card) }));
-  } else if (c.action === 'api_key') {
-    const path = `/api/${encodeURIComponent(c.slug)}/connection`;
-    box.append(el('button', {
-      className: 'secondary', textContent: connected ? 'Replace API key' : 'Connect',
-      onclick: () => card.append(inputRow(c, 'Paste API key',
-        key => call('PUT', path, { api_key: key })))
-    }));
-    if (connected) {
-      box.append(el('button', {
-        className: 'text-button', textContent: 'Disconnect',
-        onclick: () => act(`Disconnecting ${c.name || c.slug}`, () => call('DELETE', path))
-      }));
-    }
-  }
-  return box;
-}
-
-function sharingSummary(sharing, kind) {
-  if (!sharing) return '';
-  if (kind === 'drive') {
-    if (sharing.mode !== 'folders') return 'Sharing: whole Drive';
-    return sharing.folders.length
-      ? `Sharing folders: ${sharing.folders.map(f => f.name).join(', ')}`
-      : 'Sharing: nothing (no folder chosen)';
-  }
-  return sharing.mode === 'all' ? 'Sharing: all mail' : `Sharing: ${sharing.labels.join(', ')}`;
-}
-
-async function openDriveSharing(a, row) {
-  const existing = row.querySelector('.sharing-panel');
-  if (existing) { existing.remove(); return; }
-  const base = `/oauth/google/connections/${encodeURIComponent(a.id)}`;
-  const response = await fetch(`${base}/drive-sharing`, { cache: 'no-store' });
-  if (!response.ok) { message('Could not load Drive sharing. Reconnect Google Drive and try again.', true); return; }
-  const data = await response.json();
-  const chosen = new Map(data.sharing.folders.map(f => [f.id, f.name]));
-  const panel = el('div', { className: 'sharing-panel' });
-  const name = `drive-mode-${a.id}`;
-  const specific = el('input', { type: 'radio', name, value: 'folders', checked: data.sharing.mode === 'folders' });
-  const all = el('input', { type: 'radio', name, value: 'all', checked: data.sharing.mode !== 'folders' });
-  const chosenList = el('ul', { className: 'folder-chosen' });
-  const browser = el('div', { className: 'folder-browser' });
-  const picker = el('div', { className: 'folder-picker' },
-    el('p', { className: 'muted', textContent: 'Shared folders (subfolders included):' }), chosenList, browser);
-
-  const renderChosen = () => {
-    chosenList.replaceChildren();
-    if (!chosen.size) chosenList.append(el('li', { className: 'muted', textContent: 'No folder chosen yet. Add one below.' }));
-    for (const [id, label] of chosen) {
-      chosenList.append(el('li', {},
-        el('span', { textContent: label }),
-        el('button', { className: 'text-button', textContent: 'Remove', onclick: () => { chosen.delete(id); renderChosen(); browse(trail); } })));
-    }
-  };
-
-  let trail = [];  // [{id, name}] from a starting point down to the folder being shown
-  const browse = async path => {
-    trail = path;
-    const parent = path.length ? path[path.length - 1].id : '';
-    browser.replaceChildren(el('p', { className: 'muted', textContent: 'Loading folders…' }));
-    let listing;
-    try {
-      listing = await call('GET', `${base}/drive-folders?parent=${encodeURIComponent(parent)}`);
-    } catch (error) {
-      browser.replaceChildren(el('p', { className: 'muted error', textContent: error.message }));
-      return;
-    }
-    const crumbs = el('div', { className: 'folder-crumbs' },
-      el('button', { className: 'text-button', textContent: 'Drive', onclick: () => browse([]) }));
-    path.forEach((step, i) => crumbs.append(' / ',
-      el('button', { className: 'text-button', textContent: step.name, onclick: () => browse(path.slice(0, i + 1)) })));
-    const items = el('ul', { className: 'folder-list' });
-    for (const f of listing.folders || []) {
-      const li = el('li', {},
-        el('button', { className: 'text-button folder-open', textContent: `📁 ${f.name}`, onclick: () => browse([...path, f]) }));
-      if (f.choosable) {
-        li.append(chosen.has(f.id)
-          ? el('span', { className: 'pill connected', textContent: 'Shared' })
-          : el('button', {
-            className: 'secondary', textContent: 'Share',
-            onclick: () => {
-              if (chosen.size >= (data.max_folders || 25)) { message(`Choose at most ${data.max_folders || 25} folders.`, true); return; }
-              chosen.set(f.id, f.name); renderChosen(); browse(trail);
-            }
-          }));
-      }
-      items.append(li);
-    }
-    if (!(listing.folders || []).length) items.append(el('li', { className: 'muted', textContent: 'No subfolders.' }));
-    browser.replaceChildren(crumbs, items);
-    if (listing.truncated) browser.append(el('p', { className: 'muted', textContent: 'Only the first 200 folders are shown.' }));
-  };
-
-  const sync = () => { picker.hidden = all.checked; };
-  specific.onchange = sync; all.onchange = sync; sync();
-  renderChosen();
-  browse([]);
-  panel.append(
-    el('label', { className: 'mode-choice' }, specific, ' Only these folders'),
-    picker,
-    el('label', { className: 'mode-choice' }, all, ' Whole Drive (the assistant can see every file this account can open)'),
-    el('div', { className: 'card-actions' },
-      el('button', {
-        className: 'primary', textContent: 'Save',
-        onclick: () => {
-          if (all.checked) {
-            if (!confirm(`Share the WHOLE Drive of ${a.email || 'this account'} with the assistant? It will be able to see every file, not just chosen folders.`)) return;
-            act('Saving sharing', () => call('PUT', `${base}/drive-sharing`, { mode: 'all', confirm: true }));
-            return;
-          }
-          if (!chosen.size) { message('Choose at least one folder.', true); return; }
-          act('Saving sharing', () => call('PUT', `${base}/drive-sharing`, { mode: 'folders', folders: [...chosen.keys()] }));
-        }
-      }),
-      el('button', { className: 'secondary', textContent: 'Cancel', onclick: () => panel.remove() })));
-  row.append(panel);
-}
-
-async function openSharing(c, a, row) {
-  const existing = row.querySelector('.sharing-panel');
-  if (existing) { existing.remove(); return; }
-  const url = `/oauth/google/connections/${encodeURIComponent(a.id)}/gmail-sharing`;
-  const response = await fetch(url, { cache: 'no-store' });
-  if (!response.ok) { message('Could not load Gmail labels. Is the Gmail API enabled?', true); return; }
-  const data = await response.json();
-  const panel = el('div', { className: 'sharing-panel' });
-  const name = `mode-${a.id}`;
-  const specific = el('input', { type: 'radio', name, value: 'labels', checked: data.sharing.mode !== 'all' });
-  const all = el('input', { type: 'radio', name, value: 'all', checked: data.sharing.mode === 'all' });
-  const boxes = data.labels.map(label => {
-    const box = el('input', { type: 'checkbox', value: label, checked: data.sharing.labels.includes(label) });
-    return { label, box, node: el('label', { className: 'label-choice' }, box, ` ${label}`) };
   });
-  const list = el('div', { className: 'label-list' }, ...boxes.map(b => b.node));
-  if (!boxes.length) list.append(el('p', { className: 'muted', textContent: 'No labels yet. Create one in Gmail first.' }));
-  const sync = () => { list.hidden = all.checked; };
-  specific.onchange = sync; all.onchange = sync; sync();
-  panel.append(
-    el('label', { className: 'mode-choice' }, specific, ' Only messages with these labels'),
-    list,
-    el('label', { className: 'mode-choice' }, all, ' All mail (the assistant can read everything in this account)'),
-    el('div', { className: 'card-actions' },
-      el('button', {
-        className: 'primary', textContent: 'Save',
-        onclick: () => {
-          const body = all.checked
-            ? { mode: 'all', confirm: true }
-            : { mode: 'labels', labels: boxes.filter(b => b.box.checked).map(b => b.label) };
-          if (all.checked && !confirm(`Share ALL mail in ${a.email || 'this account'} with the assistant? It will be able to read every message, not just labelled ones.`)) return;
-          if (!all.checked && !body.labels.length) { message('Choose at least one label.', true); return; }
-          act('Saving sharing', () => call('PUT', url, body));
-        }
-      }),
-      el('button', { className: 'secondary', textContent: 'Cancel', onclick: () => panel.remove() })));
-  row.append(panel);
+  openDialog('Web Search tokens', close => [
+    el('h2', { text: 'Web Search tokens' }),
+    el('p', { class: 'muted', text: 'Searches move to the next token when one runs out. Only administrators see this.' }),
+    el('table', { class: 'tokens' }, el('thead', {}, el('tr', {},
+      ['Token', 'Status', 'Used this month', 'Actions'].map(h => el('th', { scope: 'col', text: h })))), rows),
+    el('h3', { text: 'Add a token' }), form,
+    el('p', { class: 'muted', text: 'Use a key from a separate account, because the quota is per account.' }),
+    note, el('div', { class: 'row-buttons' }, button('Close', '', close))
+  ], 'wide');
+  refresh().catch(error => say(error.message, true));
 }
 
-function accountRows(c) {
-  const list = el('ul', { className: 'accounts' });
-  for (const a of c.accounts || []) {
-    const row = el('li', { className: `account ${a.status}` });
-    row.append(el('span', { className: 'account-email', textContent: a.email || 'Unknown account' }));
-    if (a.sharing) {
-      row.append(el('span', { className: 'muted account-sharing', textContent: sharingSummary(a.sharing, a.sharing_kind) }));
-      if (a.status === 'connected') {
-        row.append(el('button', {
-          className: 'secondary', textContent: 'Sharing…',
-          onclick: () => a.sharing_kind === 'drive' ? openDriveSharing(a, row) : openSharing(c, a, row)
-        }));
-      }
-    }
-    if (a.is_default && (c.accounts || []).length > 1) {
-      row.append(el('span', { className: 'pill connected', textContent: 'Default' }));
-    }
-    if (a.status === 'reauth_required') {
-      row.append(el('a', {
-        className: 'secondary',
-        href: `/oauth/google/start?product=${encodeURIComponent(c.slug)}`,
-        textContent: 'Reconnect'
+// --- Telegram channels -----------------------------------------------------------------------
+
+const PERMISSIONS = [['read', 'Read posts'], ['send', 'Send posts'], ['edit', 'Edit own posts'],
+  ['delete', 'Delete own posts'], ['react', 'React to posts']];
+const MODES = [['off', 'Not allowed'], ['direct', 'Runs directly'], ['ask', 'Asks me first']];
+
+async function telegramChannels() {
+  let data;
+  const edits = {};  // client_id -> alias -> permissions, only where changed
+  let current;
+  const body = el('div', { class: 'dialog-in-body' });
+  const problem = el('p', { class: 'error-text', role: 'alert' });
+  const read = async () => {
+    data = await api('GET', '/api/telegram/channels');
+    if (!data.clients.some(c => c.client_id === current)) current = data.clients[0]?.client_id;
+  };
+  try { await read(); }
+  catch (error) { toast(error.message, true); return; }
+
+  const bot = data.bot?.username ? `@${data.bot.username}` : 'your bot';
+  const dirty = () => Object.keys(edits).length > 0;
+  const change = (alias, key, value) => {
+    const client = data.clients.find(c => c.client_id === current);
+    const next = { ...(edits[current]?.[alias] || client.channels[alias]), [key]: value };
+    (edits[current] ||= {})[alias] = next;
+    draw();
+  };
+  const reload = async () => { await read(); draw(); await load(); };
+  const guarded = async fn => {
+    problem.textContent = '';
+    try { await fn(); } catch (error) { problem.textContent = error.message; }
+  };
+
+  function channel(d) {
+    const client = data.clients.find(c => c.client_id === current);
+    const head = el('div', { class: 'channel-head' }, el('div', {}, el('h3', { text: d.title }),
+      el('div', { class: 'muted', text: `${d.username ? `@${d.username}` : d.chat_id}, called “${d.alias}” in chat` })),
+      button('Remove', 'quiet-danger', async () => {
+        const yes = await confirmDialog({ title: `Remove ${d.title}?`,
+          body: 'No client can use this channel any more, and its stored posts are deleted. The channel itself is not touched.',
+          confirm: 'Remove', danger: true });
+        if (yes) guarded(async () => {
+          await api('DELETE', `/api/telegram/destinations/${encodeURIComponent(d.alias)}`);
+          Object.values(edits).forEach(x => delete x[d.alias]);
+          await reload();
+        });
       }));
+    const node = el('div', { class: 'channel' }, head);
+    if (!d.enabled) {
+      node.append(el('div', { class: 'paused' },
+        el('p', { text: `Paused: ${bot} is no longer an admin here. Make it an admin in Telegram, then check again.` }),
+        button('Check again', '', () => guarded(async () => {
+          await api('POST', `/api/telegram/destinations/${encodeURIComponent(d.alias)}/verify`);
+          await reload();
+        }))));
+    } else if (client) {
+      const value = edits[current]?.[d.alias] || client.channels[d.alias];
+      node.append(el('div', { class: 'perms' }, PERMISSIONS.map(([key, label]) => {
+        const reading = key === 'read';
+        const options = reading ? [['direct', 'Allowed'], ['off', 'Not allowed']] : MODES;
+        const now = reading ? (value.read ? 'direct' : 'off') : value[key];
+        const select = el('select', { class: `mode ${now}`, onchange: event =>
+          change(d.alias, key, reading ? event.target.value === 'direct' : event.target.value) },
+          options.map(([v, text]) => el('option', { value: v, text })));
+        select.value = now;
+        return el('label', {}, label, select);
+      })));
     }
-    if (!a.is_default && a.status === 'connected') {
-      row.append(el('button', {
-        className: 'secondary', textContent: 'Make default',
-        onclick: () => act('Updating default', () =>
-          call('POST', `/oauth/google/connections/${encodeURIComponent(a.id)}/default`))
-      }));
-    }
-    row.append(el('button', {
-      className: 'secondary danger', textContent: 'Disconnect',
-      onclick: () => confirm(`Disconnect ${a.email || 'this account'} from ${c.name}?`)
-        && act('Disconnecting', () =>
-          call('POST', `/oauth/google/connections/${encodeURIComponent(a.id)}/disconnect`))
-    }));
-    list.append(row);
+    return node;
   }
-  return list;
+
+  function addForm() {
+    const target = el('input', { type: 'text', class: 'field', placeholder: '@channel', required: true, autocomplete: 'off' });
+    const alias = el('input', { type: 'text', class: 'field', placeholder: 'family-news', required: true, autocomplete: 'off' });
+    const form = el('form', { class: 'add-row' },
+      el('label', { class: 'labelled' }, 'Channel name or ID', target),
+      el('label', { class: 'labelled' }, 'Name to use in chat', alias),
+      button('Check and add', 'primary', null, { type: 'submit' }));
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      guarded(async () => {
+        await api('POST', '/api/telegram/destinations', { alias: alias.value.trim().toLowerCase(), target: target.value.trim() });
+        await reload();
+      });
+    });
+    return el('div', { class: 'add-channel' }, el('h3', { text: 'Add a channel' }),
+      el('p', { class: 'muted', text: `First make ${bot} an admin of the channel in Telegram. A new channel starts as read only for every client.` }),
+      form);
+  }
+
+  function draw() {
+    const tabs = data.clients.length ? el('div', { class: 'segmented', role: 'group', 'aria-label': 'Client' },
+      data.clients.map(c => el('button', { type: 'button', text: c.name, 'aria-pressed': String(c.client_id === current),
+        onclick: () => { current = c.client_id; draw(); } }))) : null;
+    const warning = data.reading === 'in_use'
+      ? 'Another program receives this bot’s updates, so new posts cannot be read here. Use a separate bot to read channels.'
+      : data.reading === 'unavailable' ? 'Telegram could not be set up to deliver new posts. Reopen this to try again.' : '';
+    body.replaceChildren(...[
+      tabs,
+      data.clients.length ? null : el('p', { class: 'muted', text: 'No client is connected yet. Connect one, then choose what it may do.' }),
+      warning && data.destinations.length ? el('p', { class: 'notice', text: warning }) : null,
+      data.destinations.length ? el('div', { class: 'channels' }, data.destinations.map(channel)) : null,
+      addForm()
+    ].filter(Boolean));
+    save.disabled = !dirty();
+  }
+
+  const save = button('Save changes', 'primary', () => guarded(async () => {
+    for (const [client_id, channels] of Object.entries(edits)) {
+      await api('PUT', '/api/telegram/permissions', { client_id, channels });
+      delete edits[client_id];
+    }
+    await reload();
+    toast('Saved. Reconnect your client to refresh its tools.');
+  }));
+  openDialog('What can each client do in Telegram?', close => [
+    el('div', {}, el('h2', { text: 'What can each client do in Telegram?' }),
+      el('p', { class: 'muted', text: `Clients can only use ${bot} in the channels listed here. Reading covers posts made after you add the channel, kept for ${data.retention_days} days.` })),
+    body, problem,
+    el('div', { class: 'row-buttons' }, save, button('Back to Connections', 'quiet', async () => {
+      if (dirty() && !await confirmDialog({ title: 'Leave without saving?', body: 'Your channel changes are not saved.',
+        confirm: 'Leave', cancel: 'Stay' })) return;
+      close();
+    }))
+  ], 'wide');
+  draw();
 }
 
-function card(c) {
-  const node = el('article', { className: `card ${c.status}` });
-  node.append(
-    el('div', { className: 'card-top' },
-      el('h2', { textContent: c.name }),
-      el('span', { className: `pill ${c.status}`, textContent: labels[c.status] || c.status })),
-    el('span', {
-      className: `scope ${c.scope}`,
-      textContent: c.scope === 'universal' ? 'Universal · same data for everyone' : 'Personal · your own account',
-      title: c.scope === 'universal'
-        ? 'Shared connector: no per-user credentials, available to every signed-in user.'
-        : 'Uses your own connected account or data.'
-    }),
-    c.accounts && c.accounts.length
-      ? accountRows(c)
-      : el('p', { className: 'muted', textContent: c.account ? `Account: ${c.account}` : ' ' }),
-    el('p', { className: 'muted', textContent: `${c.tool_count} ${c.tool_count === 1 ? 'tool' : 'tools'}` }),
-    el('div', { className: 'url-row' },
-      el('code', { textContent: c.mcp_url }),
-      el('button', {
-        className: 'text-button', textContent: 'Copy',
-        onclick: async () => {
-          try { await navigator.clipboard.writeText(c.mcp_url); message('MCP URL copied.'); }
-          catch { message('Copy failed.', true); }
-        }
-      })),
-    actions(c, node)
-  );
-  return node;
+// --- the page --------------------------------------------------------------------------------
+
+function serviceAction(c) {
+  if (c.status === 'not_configured' && c.action !== 'token_pool') return null;
+  if (c.action === 'oauth') {
+    const has = c.accounts && c.accounts.length;
+    return el('a', { class: `btn ${has ? 'quiet' : 'primary'}`, href: oauthStart(c.oauth_product || c.slug) },
+      has ? icon('plus', 18) : null, has ? 'Add account' : 'Connect');
+  }
+  if (c.action === 'bot_token' && c.status !== 'connected') return button('Connect', 'primary', () => connectBot(false));
+  if (c.action === 'api_key' && c.status !== 'connected') return button('Connect', 'primary', () => connectKey(c));
+  if (c.action === 'token_pool') return button('Search tokens', '', searchTokens);
+  return null;
+}
+
+const EXPLAIN = {
+  apex: 'Uses your Workspace sign-in. Nothing to connect.',
+  'apex-wealth': 'Uses your Workspace sign-in. Nothing to connect.',
+  recipes: 'Your own recipe book. Nothing to connect.',
+  finance: 'Exchange rates from public sources.',
+  web: 'Searches the web and reads public pages.'
+};
+
+function serviceBody(c) {
+  const body = el('div', { class: 'service-body' });
+  if (c.accounts && c.accounts.length) {
+    body.append(...c.accounts.map(a => accountRow(c, a, body)));
+  } else if (c.action === 'bot_token' && c.status === 'connected') {
+    const active = (c.channels || []).filter(x => x.enabled);
+    const paused = (c.channels || []).length - active.length;
+    const line = el('div', { class: 'account-share' });
+    if (active.length) line.append('Channels ', el('strong', { text: active.map(x => x.title).join(', ') }));
+    else line.append('No channel added yet');
+    if (paused) line.append(`, ${paused} paused`);
+    body.append(el('div', { class: 'account' },
+      el('div', { class: 'account-who' }, el('div', { class: 'account-mail', text: c.account || 'Bot connected' }), line),
+      button('Channels', '', telegramChannels),
+      button('Replace bot', 'quiet', () => connectBot(true)),
+      button('Disconnect', 'quiet-danger', async () => {
+        const yes = await confirmDialog({ title: 'Disconnect the Telegram bot?',
+          body: 'Assistants can no longer use it. Your channels, their permissions and stored posts are deleted here; nothing in Telegram is touched.',
+          confirm: 'Disconnect', cancel: 'Keep connected', danger: true });
+        if (yes) act('Disconnecting Telegram', () => api('DELETE', '/api/telegram/connection'));
+      })));
+  } else if (c.action === 'api_key' && c.status === 'connected') {
+    const path = `/api/${encodeURIComponent(c.slug)}/connection`;
+    body.append(el('div', { class: 'account' },
+      el('div', { class: 'account-who' }, el('div', { class: 'account-mail', text: c.account || 'API key' })),
+      button('Replace key', 'quiet', () => connectKey(c)),
+      button('Disconnect', 'quiet-danger', async () => {
+        const yes = await confirmDialog({ title: `Disconnect ${c.name}?`, body: 'The stored key is deleted.',
+          confirm: 'Disconnect', cancel: 'Keep connected', danger: true });
+        if (yes) act(`Disconnecting ${c.name}`, () => api('DELETE', path));
+      })));
+  } else {
+    const text = c.action === 'bot_token' ? 'Needs your own bot from BotFather.'
+      : c.action === 'api_key' ? 'Needs the API key from your wger account.'
+        : c.status === 'not_connected' && c.account ? c.account
+          : EXPLAIN[c.slug] || (c.action === 'oauth' ? 'No account connected.' : '');
+    body.append(el('p', { class: 'muted', text }));
+  }
+  return body;
+}
+
+function service(c) {
+  const [state, line] = stateOf(c);
+  return el('div', { class: 'service' },
+    el('div', { class: 'service-id' }, jack(state), el('div', {},
+      el('h3', {}, icon(CONNECTOR_ICONS[c.slug], 18), c.name),
+      el('div', { class: 'service-state', text: line }), copyUrl(c.mcp_url))),
+    serviceBody(c),
+    el('div', { class: 'service-action' }, serviceAction(c)));
+}
+
+function render(connectors) {
+  const bySlug = new Map(connectors.map(c => [c.slug, c]));
+  const used = new Set();
+  const sections = SECTIONS.map(section => {
+    const items = section.slugs.map(s => bySlug.get(s)).filter(Boolean);
+    items.forEach(c => used.add(c.slug));
+    return { ...section, items, all: section.bundle ? bySlug.get(section.bundle) : null };
+  });
+  const rest = connectors.filter(c => !used.has(c.slug) && !c.bundle);
+  if (rest.length) sections.push({ title: 'More', note: '', items: rest });
+  groups.replaceChildren(...sections.filter(s => s.items.length).map(s => el('section', { class: 'group' },
+    el('div', { class: 'group-head' },
+      el('div', {}, el('h2', { text: s.title }), el('p', { class: 'muted', text: s.note }),
+        s.all ? el('p', { class: 'muted' }, 'All four on one address ', copyUrl(s.all.mcp_url)) : null),
+      s.all ? el('a', { class: 'btn', href: oauthStart(s.all.oauth_product), text: 'Connect an account to all' }) : null),
+    el('div', { class: 'rows' }, s.items.map(service)))));
+  groups.setAttribute('aria-busy', 'false');
 }
 
 async function load() {
-  const response = await fetch('/api/connections', { cache: 'no-store' });
-  if (response.status === 401) { location.href = '/access/login'; return; }
-  if (!response.ok) { message('Could not load connections.', true); return; }
-  const data = await response.json();
-  csrf = data.csrf;
-  if (data.notice?.message) {
-    noticeLine.textContent = data.notice.message;
-    noticeLine.hidden = false;
+  let data;
+  try { data = await api('GET', '/api/connections'); }
+  catch (error) {
+    if (error.status === 401) { window.location.href = '/access/login'; return; }
+    toast('Could not load connections.', true);
+    return;
   }
-  cards.replaceChildren(...data.connectors.map(card));
-  cards.setAttribute('aria-busy', 'false');
+  csrf = data.csrf;
+  renderHeader('Connections', data.account);
+  if (data.notice?.message) {
+    const notice = document.querySelector('#notice');
+    notice.textContent = data.notice.message;
+    notice.hidden = false;
+  }
+  render(data.connectors);
 }
 
-load();
+load().then(() => {
+  // The Permissions page links here to set channel permissions.
+  if (window.location.hash === '#telegram' && csrf) {
+    window.history.replaceState(null, '', window.location.pathname);
+    telegramChannels();
+  }
+});

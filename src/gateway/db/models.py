@@ -12,6 +12,7 @@ from datetime import datetime
 
 from sqlalchemy import (
     JSON,
+    BigInteger,
     Boolean,
     DateTime,
     ForeignKey,
@@ -235,6 +236,52 @@ class TelegramDelivery(Base, TimestampMixin):
     destination: Mapped[TelegramDestination] = relationship(back_populates="deliveries")
 
 
+class TelegramChannelPermission(Base, TimestampMixin):
+    """What one OAuth client may do in one channel. No row means read only."""
+
+    __tablename__ = "telegram_channel_permissions"
+    __table_args__ = (
+        UniqueConstraint(
+            "destination_id", "issuer", "client_id", name="telegram_channel_permission_client"
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    destination_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("telegram_destinations.id", ondelete="CASCADE"),
+        index=True,
+    )
+    issuer: Mapped[str] = mapped_column(String(512))
+    client_id: Mapped[str] = mapped_column(String(255))
+    read: Mapped[bool] = mapped_column(Boolean, default=True)
+    # "off", "direct" or "ask" (the model asks the user in chat first).
+    send: Mapped[str] = mapped_column(String(8), default="off")
+    edit: Mapped[str] = mapped_column(String(8), default="off")
+    delete: Mapped[str] = mapped_column(String(8), default="off")
+    react: Mapped[str] = mapped_column(String(8), default="off")
+
+
+class TelegramPost(Base, TimestampMixin):
+    """A channel post the bot was told about, encrypted and kept for 30 days."""
+
+    __tablename__ = "telegram_posts"
+    __table_args__ = (
+        UniqueConstraint("destination_id", "message_id", name="telegram_post_message"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    destination_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("telegram_destinations.id", ondelete="CASCADE"),
+        index=True,
+    )
+    message_id: Mapped[int] = mapped_column(BigInteger)
+    posted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    encrypted_text: Mapped[bytes] = mapped_column(LargeBinary)
+
+
 class ClientGrant(Base, TimestampMixin):
     """Explicit tool allowlist for one user's OAuth application."""
 
@@ -248,6 +295,8 @@ class ClientGrant(Base, TimestampMixin):
     client_id: Mapped[str] = mapped_column(String(255))
     tools: Mapped[list[str]] = mapped_column(JSONB().with_variant(JSON(), "sqlite"), default=list)
     revoked: Mapped[bool] = mapped_column(Boolean, default=False)
+    # The application's own name as its OAuth registration gives it ("Claude"), for pages.
+    client_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
 
 class UserToolSetting(Base, TimestampMixin):

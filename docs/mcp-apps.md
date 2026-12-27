@@ -34,7 +34,7 @@ checklist you tick, an agenda, and so on. Clients without support still get the 
 ## Adding a widget
 
 1. Add `widgets/<name>.html` (use `{{SHARED_CSS}}` / `{{SHARED_JS}}`, `GatewayApp({...})`, build DOM with
-   `textContent`; support light/dark, RTL and `fa`/`en` strings) and register the URI in `ui/__init__.py`.
+   `textContent`; light only, with no `data-theme` or dark styles, plus RTL and `fa`/`en` strings) and register the URI in `ui/__init__.py`.
 2. Set `ui_resource=` on the tools that produce its data and `ui_app_callable=True` on tools it calls.
 3. Make tool results contain what the widget needs (see `trim_task`: `is_completed`).
 4. Add a jsdom test in `tests/widgets/` (run `npm install` there once) and a row in `tests/test_widget_harness.py`.

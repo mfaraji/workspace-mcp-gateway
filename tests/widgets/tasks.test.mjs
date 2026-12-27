@@ -74,7 +74,7 @@ async function run() {
     { id: 'b', title: 'Book dentist', status: 'needsAction' }] });
   await sleep(50);
   let d = t.document;
-  assert.equal(d.documentElement.getAttribute('data-theme'), 'light');
+  assert.equal(d.documentElement.hasAttribute('data-theme'), false, 'light only');
   assert.equal(d.documentElement.dir, 'ltr');
   assert.equal(d.querySelectorAll('li.task').length, 2, 'two tasks rendered');
   assert.match(d.querySelector('.chip.overdue').textContent, /Jan/, 'overdue chip');
@@ -115,12 +115,12 @@ async function run() {
   assert.equal(d.querySelectorAll('li.task').length, 2, 'cancel keeps task');
   assert.equal(d.querySelector('.error'), null, 'cancel is not an error');
 
-  // 2. Persian, dark, RTL; rollback on error.
-  t = boot({ locale: 'fa-IR', theme: 'dark', tasks: [{ id: 'p', title: 'پرداخت قبض برق', status: 'needsAction' }] });
+  // 2. Persian, RTL; rollback on error.
+  t = boot({ locale: 'fa-IR', tasks: [{ id: 'p', title: 'پرداخت قبض برق', status: 'needsAction' }] });
   await sleep(50);
   d = t.document;
   assert.equal(d.documentElement.dir, 'rtl');
-  assert.equal(d.documentElement.getAttribute('data-theme'), 'dark');
+  assert.equal(d.documentElement.hasAttribute('data-theme'), false, 'light only');
   assert.match(d.body.textContent, /پرداخت قبض برق/);
   assert.match(d.querySelector('h1').textContent, /کارها/);
   globalThis.FAIL = true;

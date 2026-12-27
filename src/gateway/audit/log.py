@@ -324,6 +324,10 @@ _SAFE_FIELDS: dict[str, set[str]] = {
     "recipes_delete_feedback": {"recipe_id", "feedback_id"},
     "telegram_list_destinations": set(),
     "telegram_send_message": {"destination", "parse_mode", "disable_notification"},
+    "telegram_read_posts": {"destination", "limit", "before_message_id"},
+    "telegram_edit_message": {"destination", "message_id", "parse_mode"},
+    "telegram_delete_message": {"destination", "message_id"},
+    "telegram_react": {"destination", "message_id", "emoji"},
     # wger fitness tools: ids, enums, units and counts only. Weights, reps, measurements,
     # blood pressure, calories, body data, dates, names, notes and search text are never
     # recorded (query / barcode are noted as presence only or dropped).

@@ -6,35 +6,36 @@
 <title>Gmail</title>
 <style>
 {{SHARED_CSS}}
-.tabs { display: flex; gap: 4px; }
-.tab { min-height: 34px; padding: 0 12px; border-radius: 999px; border: 0; background: transparent; color: var(--muted); cursor: pointer; }
-.tab[aria-selected="true"] { background: var(--surface-2); color: var(--text); font-weight: 600; }
-.search { display: flex; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--border); }
-ul { list-style: none; margin: 0; padding: 0; }
-.row { display: block; width: 100%; text-align: start; background: none; border: 0; border-bottom: 1px solid var(--border); padding: 10px 14px; cursor: pointer; }
+.search { display: flex; gap: 4px; padding: 14px 18px; }
+.search .icon-btn { flex: none; }
+ul { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--border); }
+li + li { border-top: 1px solid var(--border); }
+.row { display: block; width: 100%; min-height: 60px; text-align: start; background: none; border: 0; padding: 12px 18px; cursor: pointer; }
 .row:hover { background: var(--surface-2); }
-.row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.line { display: flex; gap: 8px; align-items: baseline; }
+.line { display: flex; gap: 12px; align-items: baseline; }
 .from { font-weight: 600; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.date { color: var(--muted); font-size: 12px; flex: none; }
+.date { color: var(--muted); font-size: 14px; flex: none; }
 .subject { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.snippet { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.item { display: flex; align-items: center; border-bottom: 1px solid var(--border); }
-.item .row { border-bottom: 0; flex: 1; min-width: 0; }
-.msg { padding: 12px 14px; border-bottom: 1px solid var(--border); }
-.msg:last-child { border-bottom: 0; }
-.meta { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
-.msg h2 { margin: 0 0 4px; font-size: 15px; overflow-wrap: anywhere; }
-.bodytext { margin: 10px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; unicode-bidi: plaintext; }
-.note { margin-top: 8px; color: var(--muted); font-size: 12px; }
-.files { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
-.chip { padding: 2px 10px; border-radius: 999px; background: var(--surface-2); font-size: 12px; overflow-wrap: anywhere; }
-.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-.form { padding: 12px 14px; display: grid; gap: 8px; }
-.form label { display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
-.form textarea { min-height: 150px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface-2); resize: vertical; }
-.notice { margin: 10px 14px; padding: 8px 12px; border-radius: 10px; background: color-mix(in srgb, var(--ok) 14%, transparent); color: var(--ok); }
-.foot { display: flex; justify-content: center; padding: 8px; }
+.snippet { color: var(--muted); font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.item { display: flex; align-items: center; padding-inline-end: 10px; }
+.item .row { flex: 1; min-width: 0; }
+.msg { padding: 12px 18px 16px; border-top: 1px solid var(--border); }
+.meta { color: var(--muted); font-size: 14px; overflow-wrap: anywhere; }
+.msg h2 { margin: 0 0 4px; font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
+.bodytext { margin: 12px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; unicode-bidi: plaintext; }
+.note { margin: 8px 0 0; color: var(--muted); font-size: 14px; }
+.files { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.chip { padding: 3px 8px; border-radius: 6px; background: var(--surface-2); color: var(--muted); font-size: 12px; font-weight: 600; overflow-wrap: anywhere; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 14px; }
+.form { padding: 6px 18px 18px; display: grid; gap: 14px; }
+.form label { display: grid; gap: 5px; font-size: 14px; font-weight: 600; }
+.form textarea { min-height: 156px; }
+.form .actions { margin-top: 0; }
+.form .note { margin: 0; }
+.end { margin-inline-start: auto; }
+.notice { margin: 10px 18px; padding: 10px 12px; border-radius: 10px; background: var(--tint); color: var(--accent); }
+.foot { padding: 10px 18px; border-top: 1px solid var(--border); }
+.foot .btn { width: 100%; }
 .busy { opacity: .55; pointer-events: none; }
 </style>
 </head>
@@ -55,7 +56,7 @@ ul { list-style: none; margin: 0; padding: 0; }
       noBody: '(empty message)', fromHtml: 'Shown as plain text from the HTML version.', truncated: 'Message was truncated.',
       attachments: 'Attachments (names only)', saved: 'Draft saved. Nothing was sent.', created: 'Draft created. Nothing was sent.',
       needBody: 'Write a message first.', failed: 'That did not work: ', addrHint: 'Separate addresses with commas', refresh: 'Refresh',
-      sendNote: 'Drafts only: nothing is sent from here.' },
+      sendNote: 'This only saves a draft. Nothing is sent from here.', replyTo: 'Reply to %s', editDraft: 'Edit draft' },
     fa: { title: 'ایمیل', inbox: 'ایمیل‌های برچسب‌خورده', drafts: 'پیش‌نویس‌ها', search: 'جستجو در ایمیل', go: 'جستجو', empty: 'ایمیلی با برچسب نیست.',
       noDrafts: 'هنوز پیش‌نویسی نیست.', newDraft: 'پیش‌نویس جدید', back: 'بازگشت', reply: 'پاسخ به‌صورت پیش‌نویس', thread: 'کل گفتگو',
       edit: 'ویرایش', del: 'حذف پیش‌نویس', from: 'از', to: 'به', cc: 'رونوشت', subject: 'موضوع', body: 'متن',
@@ -64,7 +65,7 @@ ul { list-style: none; margin: 0; padding: 0; }
       noBody: '(پیام خالی)', fromHtml: 'متن ساده از نسخه HTML نمایش داده شد.', truncated: 'پیام کوتاه شده است.',
       attachments: 'پیوست‌ها (فقط نام)', saved: 'پیش‌نویس ذخیره شد. چیزی ارسال نشد.', created: 'پیش‌نویس ساخته شد. چیزی ارسال نشد.',
       needBody: 'ابتدا متن پیام را بنویسید.', failed: 'انجام نشد: ', addrHint: 'آدرس‌ها را با ویرگول جدا کنید', refresh: 'تازه‌سازی',
-      sendNote: 'فقط پیش‌نویس: از اینجا چیزی ارسال نمی‌شود.' }
+      sendNote: 'این فقط پیش‌نویس را ذخیره می‌کند. از اینجا چیزی ارسال نمی‌شود.', replyTo: 'پاسخ به %s', editDraft: 'ویرایش پیش‌نویس' }
   };
   var lang = 'en';
   function t(key, arg) {
@@ -96,9 +97,12 @@ ul { list-style: none; margin: 0; padding: 0; }
     });
     return el;
   }
-  var REFRESH = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 11a8 8 0 10-2.3 5.7M20 4v7h-7"/></svg>';
-  var TRASH = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12h10l1-12M9 7V4h6v3"/></svg>';
-  var BACK = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg>';
+  var SVG = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
+  var REFRESH = SVG + '<path d="M20 12a8 8 0 1 1-2.3-5.6M20 3v4.5h-4.5"/></svg>';
+  var TRASH = SVG + '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 12h10l1-12M9 7V4h6v3"/></svg>';
+  var BACK = SVG + '<path d="M15 5l-7 7 7 7"/></svg>';
+  var PLUS = SVG + '<path d="M12 5v14M5 12h14"/></svg>';
+  var SEARCH = SVG + '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>';
   function icon(svg) { var s = document.createElement('span'); s.style.display = 'contents'; s.innerHTML = svg; return s; } // static literals only
 
   function hdr(m, name) { return ((m && m.headers) || {})[name] || ''; }
@@ -112,6 +116,17 @@ ul { list-style: none; margin: 0; padding: 0; }
     var locale = document.documentElement.lang || 'en';
     try { return new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', year: 'numeric' }).format(d); }
     catch (e) { return String(value).slice(0, 16); }
+  }
+  // List rows: the time for today, otherwise the day (with the year only when it differs).
+  function shortDate(value) {
+    var d = new Date(value);
+    if (!value || isNaN(d)) return value || '';
+    var now = new Date();
+    var options = d.toDateString() === now.toDateString() ? { hour: 'numeric', minute: '2-digit' }
+      : d.getFullYear() === now.getFullYear() ? { month: 'short', day: 'numeric' }
+      : { month: 'short', day: 'numeric', year: 'numeric' };
+    try { return new Intl.DateTimeFormat(document.documentElement.lang || 'en', options).format(d); }
+    catch (e) { return fmtDate(value); }
   }
   function addresses(text) {
     return String(text || '').split(/[,;\n]+/).map(function (x) { return x.trim(); }).filter(Boolean);
@@ -182,13 +197,13 @@ ul { list-style: none; margin: 0; padding: 0; }
       return loadDrafts().then(function () { state.notice = created ? t('created') : t('saved'); render(); });
     }).catch(fail);
   }
-  function removeDraft(d) {
+  function removeDraft(d, after) {
     var title = hdr(d, 'Subject') || t('noSubject');
     app.confirm(t('confirmDelete', title), { ok: t('delOk'), cancel: t('cancel') }).then(function (ok) {
       if (!ok) return;
       var snapshot = state.drafts.slice();
       state.drafts = state.drafts.filter(function (x) { return x.draft_id !== d.draft_id; });
-      render();
+      if (after) after(); else render();
       app.callTool('google_gmail_delete_draft', { draft_id: d.draft_id }).catch(function (e) {
         state.drafts = snapshot; fail(e);
       });
@@ -198,7 +213,7 @@ ul { list-style: none; margin: 0; padding: 0; }
   function messageRow(m) {
     var from = sender(hdr(m, 'From'));
     return h('button', { class: 'row', type: 'button', onclick: function () { openMessage(m.id); } }, [
-      h('div', { class: 'line' }, [h('span', { class: 'from' }, from || '—'), h('span', { class: 'date' }, fmtDate(hdr(m, 'Date')))]),
+      h('div', { class: 'line' }, [h('span', { class: 'from' }, from || '—'), h('span', { class: 'date' }, shortDate(hdr(m, 'Date')))]),
       h('div', { class: 'subject' }, hdr(m, 'Subject') || t('noSubject')),
       h('div', { class: 'snippet' }, m.snippet || '')
     ]);
@@ -208,7 +223,7 @@ ul { list-style: none; margin: 0; padding: 0; }
     var row = h('button', { class: 'row', type: 'button', onclick: function () {
       startEdit({ draft_id: d.draft_id, to: bareAddresses(hdr(d, 'To')).join(', '), cc: bareAddresses(hdr(d, 'Cc')).join(', '), subject: hdr(d, 'Subject') });
     } }, [
-      h('div', { class: 'line' }, [h('span', { class: 'from' }, to ? t('to') + ': ' + to : '—'), h('span', { class: 'date' }, fmtDate(hdr(d, 'Date')))]),
+      h('div', { class: 'line' }, [h('span', { class: 'from' }, to ? t('to') + ': ' + to : '—'), h('span', { class: 'date' }, shortDate(hdr(d, 'Date')))]),
       h('div', { class: 'subject' }, hdr(d, 'Subject') || t('noSubject')),
       h('div', { class: 'snippet' }, d.snippet || '')
     ]);
@@ -231,7 +246,7 @@ ul { list-style: none; margin: 0; padding: 0; }
       kids.push(h('div', { class: 'files' }, m.attachments.map(function (a) { return h('span', { class: 'chip' }, a.filename || '—'); })));
     }
     var actions = [h('button', { class: 'btn btn-primary', type: 'button', onclick: function () {
-      startEdit({ reply_to: m.id, to: bareAddresses(hdr(m, 'From')).join(', '), subject: /^re:/i.test(hdr(m, 'Subject')) ? hdr(m, 'Subject') : 'Re: ' + hdr(m, 'Subject') });
+      startEdit({ reply_to: m.id, reply_name: sender(hdr(m, 'From')), to: bareAddresses(hdr(m, 'From')).join(', '), subject: /^re:/i.test(hdr(m, 'Subject')) ? hdr(m, 'Subject') : 'Re: ' + hdr(m, 'Subject') });
     } }, t('reply'))];
     if (state.thread.length === 1 && m.thread_id) {
       actions.push(h('button', { class: 'btn', type: 'button', onclick: function () { openThread(m.thread_id); } }, t('thread')));
@@ -242,60 +257,70 @@ ul { list-style: none; margin: 0; padding: 0; }
 
   function editor() {
     var e = state.edit;
+    if (e.draft_id && e.original === undefined) e.original = e.subject;
     function field(label, key, opts) {
       var input = h('input', { class: 'field', type: 'text', value: e[key], dir: 'auto', placeholder: opts && opts.hint ? t('addrHint') : '' });
       input.addEventListener('input', function () { e[key] = input.value; });
       return h('label', {}, [label, input]);
     }
-    var area = h('textarea', { dir: 'auto', placeholder: e.draft_id ? t('keepBody') : '' });
+    var area = h('textarea', { class: 'field', dir: 'auto', rows: '6', placeholder: e.draft_id ? t('keepBody') : '' });
     area.value = e.body;
     area.addEventListener('input', function () { e.body = area.value; });
     var form = h('div', { class: 'form' + (state.busy ? ' busy' : '') }, [
       field(t('to'), 'to', { hint: true }), field(t('cc'), 'cc', { hint: true }), field(t('subject'), 'subject'),
       h('label', {}, [t('body'), area]),
-      h('div', { class: 'note' }, t('sendNote')),
       h('div', { class: 'actions' }, [
-        h('button', { class: 'btn btn-primary', type: 'button', onclick: save }, t('save')),
-        h('button', { class: 'btn', type: 'button', onclick: function () { go(state.backTo, state.backTo === 'drafts' ? 'drafts' : 'list'); } }, t('cancel'))
-      ])
+        h('button', { class: 'btn btn-main', type: 'button', onclick: save }, t('save')),
+        h('button', { class: 'btn btn-ghost', type: 'button', onclick: function () { go(state.backTo, state.backTo === 'drafts' ? 'drafts' : 'list'); } }, t('cancel')),
+        e.draft_id ? h('button', { class: 'btn btn-quiet-danger end', type: 'button', onclick: function () {
+          removeDraft({ draft_id: e.draft_id, headers: { Subject: e.original } }, function () { go('drafts', 'drafts'); });
+        } }, t('del')) : null
+      ]),
+      h('p', { class: 'note' }, t('sendNote'))
     ]);
     return form;
   }
 
   function render() {
     if (!state.loaded && state.view !== 'read' && state.view !== 'edit') return;
-    var head = [];
-    if (state.view === 'read' || state.view === 'edit') {
-      head.push(h('button', { class: 'icon-btn', type: 'button', 'aria-label': t('back'), title: t('back'), onclick: function () {
+    var head = [], tabs = null, inner = state.view === 'read' || state.view === 'edit';
+    if (inner) {
+      var back = h('button', { class: 'icon-btn', type: 'button', 'aria-label': t('back'), title: t('back'), onclick: function () {
         go(state.view === 'edit' && state.backTo === 'read' ? 'read' : (state.backTo === 'drafts' ? 'drafts' : 'list'), state.backTo === 'drafts' ? 'drafts' : 'list');
-      } }, icon(BACK)));
-      head.push(h('h1', {}, t('title')));
+      } }, h('span', { class: 'flip' }, icon(BACK)));
+      back.firstChild.style.display = 'inline-grid';
+      var title = t('title');
+      if (state.view === 'edit') {
+        title = state.edit.draft_id ? t('editDraft') : (state.edit.reply_to && state.edit.reply_name ? t('replyTo', state.edit.reply_name) : t('newDraft'));
+      }
+      head.push(back, h('h1', {}, title));
     } else {
-      head.push(h('h1', {}, t('title')));
-      head.push(h('div', { class: 'tabs', role: 'tablist' }, [
+      head.push(h('h1', {}, t('title')),
+        h('button', { class: 'icon-btn', type: 'button', 'aria-label': t('refresh'), title: t('refresh'), onclick: function () { state.tab === 'drafts' ? loadDrafts() : loadList(); } }, icon(REFRESH)),
+        h('button', { class: 'btn btn-primary', type: 'button', onclick: function () { startEdit({}); } }, [icon(PLUS), ' ' + t('newDraft')]));
+      tabs = h('div', { class: 'tabs', role: 'tablist' }, [
         h('button', { class: 'tab', role: 'tab', 'aria-selected': String(state.tab === 'list'), type: 'button', onclick: function () { loadList(); } }, t('inbox')),
         h('button', { class: 'tab', role: 'tab', 'aria-selected': String(state.tab === 'drafts'), type: 'button', onclick: function () { loadDrafts(); } }, t('drafts'))
-      ]));
-      head.push(h('button', { class: 'icon-btn', type: 'button', 'aria-label': t('refresh'), title: t('refresh'), onclick: function () { state.tab === 'drafts' ? loadDrafts() : loadList(); } }, icon(REFRESH)));
+      ]);
     }
     var body;
     if (state.view === 'list') {
       var input = h('input', { class: 'field', type: 'search', value: state.query, placeholder: t('search'), 'aria-label': t('search'), dir: 'auto' });
       input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { state.query = input.value; loadList(); } });
-      var btn = h('button', { class: 'btn', type: 'button', onclick: function () { state.query = input.value; loadList(); } }, t('go'));
+      var btn = h('button', { class: 'icon-btn', type: 'button', 'aria-label': t('go'), title: t('go'), onclick: function () { state.query = input.value; loadList(); } }, [icon(SEARCH), h('span', { class: 'sr' }, t('go'))]);
       body = [h('div', { class: 'search' }, [input, btn]),
         state.messages.length ? h('ul', { role: 'list' }, state.messages.map(function (m) { return h('li', {}, messageRow(m)); })) : h('div', { class: 'empty' }, t('empty')),
-        state.next ? h('div', { class: 'foot' }, h('button', { class: 'btn btn-ghost', type: 'button', onclick: function () { loadList(state.next); } }, t('more'))) : null];
+        state.next ? h('div', { class: 'foot' }, h('button', { class: 'btn', type: 'button', onclick: function () { loadList(state.next); } }, t('more'))) : null];
     } else if (state.view === 'drafts') {
-      body = [h('div', { class: 'search' }, [h('button', { class: 'btn btn-primary', type: 'button', onclick: function () { startEdit({}); } }, t('newDraft'))]),
-        state.drafts.length ? h('ul', { role: 'list' }, state.drafts.map(function (d) { return h('li', {}, draftRow(d)); })) : h('div', { class: 'empty' }, t('noDrafts'))];
+      body = [state.drafts.length ? h('ul', { role: 'list' }, state.drafts.map(function (d) { return h('li', {}, draftRow(d)); })) : h('div', { class: 'empty' }, t('noDrafts'))];
     } else if (state.view === 'read') {
       body = [h('div', { class: state.busy ? 'busy' : '' }, state.thread.map(messageView))];
     } else {
       body = [editor()];
     }
     var card = h('div', { class: 'card' }, [
-      h('div', { class: 'card-head' }, head),
+      h('div', { class: 'card-head' + (inner ? ' has-back' : '') }, head),
+      tabs,
       state.notice ? h('div', { class: 'notice', role: 'status' }, state.notice) : null,
       state.error ? h('div', { class: 'error', role: 'alert' }, state.error) : null
     ].concat(body));

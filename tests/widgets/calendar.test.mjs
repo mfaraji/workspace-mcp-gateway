@@ -229,12 +229,12 @@ async function run() {
   assert.ok(d.querySelectorAll('li.ev').length >= 1);
   assert.ok(d.querySelector('.detail'), 'the event is expanded');
 
-  // 9. Persian, Asia/Tehran, dark, RTL.
-  t = boot({ locale: 'fa-IR', theme: 'dark', timeZone: 'Asia/Tehran', events: mkEvents() });
+  // 9. Persian, Asia/Tehran, RTL (light only).
+  t = boot({ locale: 'fa-IR', timeZone: 'Asia/Tehran', events: mkEvents() });
   await sleep(60);
   d = t.document;
   assert.equal(d.documentElement.dir, 'rtl');
-  assert.equal(d.documentElement.getAttribute('data-theme'), 'dark');
+  assert.equal(d.documentElement.hasAttribute('data-theme'), false, 'light only');
   assert.match(d.querySelector('h1').textContent, /تقویم/);
   assert.match(d.querySelector('.day').textContent, /امروز/);
   assert.match(d.body.textContent, /تمام روز/);

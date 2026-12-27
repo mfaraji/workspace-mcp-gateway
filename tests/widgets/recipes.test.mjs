@@ -73,7 +73,7 @@ async function run() {
   let d = t.document;
   assert.equal(d.querySelectorAll('.rc').length, 2, 'two cards');
   assert.equal(d.querySelectorAll('.rc')[1].querySelector('.t').getAttribute('dir'), 'auto', 'dir=auto on titles');
-  assert.ok(q(d, '.rate'), 'rating stars on card');
+  assert.match(d.querySelectorAll('.rc')[0].querySelector('.pill').textContent, /Rated .* of 5/, 'rating on card');
   d.querySelector('.rc').click();
   await sleep(40);
   assert.deepEqual(t.calls.at(-1), { name: 'recipes_get', arguments: { recipe_id: 'r1' } });
@@ -82,7 +82,7 @@ async function run() {
   assert.match(ing[0], /500\s*g\s*Beef/);
   assert.match(ing[1], /1 1\/2/, 'original text kept at factor 1');
   assert.match(ing[2], /a pinch/, 'unparseable quantity untouched');
-  byText(d, 'button', '+').click();               // 4 -> 5 servings
+  d.querySelector('.scaler [aria-label="More servings"]').click(); // 4 -> 5 servings
   ing = [...d.querySelectorAll('ul.ing li')].map((l) => l.textContent);
   assert.match(ing[0], /625/, 'scaled 500 -> 625');
   assert.match(ing[1], /1\.88/, 'scaled flour 1.5 -> 1.875');
@@ -171,10 +171,10 @@ async function run() {
   assert.equal(saved.title, 'Tahdig'); assert.ok(saved.idempotency_key);
   assert.equal(t.calls.at(-1).name, 'recipes_get'); assert.equal(t.calls.at(-1).arguments.recipe_id, 'r3');
 
-  // 7. Persian + dark + RTL, Persian digits, failure rollback on rating
-  t = boot({ locale: 'fa-IR', theme: 'dark', firstResult: { ...RECIPE(), title: 'قورمه سبزی' }, fail: { recipes_add_feedback: 'permission_denied' } });
+  // 7. Persian + RTL, Persian digits, failure rollback on rating
+  t = boot({ locale: 'fa-IR', firstResult: { ...RECIPE(), title: 'قورمه سبزی' }, fail: { recipes_add_feedback: 'permission_denied' } });
   await sleep(50); d = t.document;
-  assert.equal(d.documentElement.dir, 'rtl'); assert.equal(d.documentElement.getAttribute('data-theme'), 'dark');
+  assert.equal(d.documentElement.dir, 'rtl'); assert.equal(d.documentElement.hasAttribute('data-theme'), false, 'light only');
   assert.match(q(d, '.scaler output').textContent, /۴/, 'persian digits');
   assert.match(d.body.textContent, /مواد لازم/);
   assert.equal(q(d, 'h1').getAttribute('dir'), 'auto');

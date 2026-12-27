@@ -169,12 +169,18 @@ async def drive_sharing_put(request: Request, connection_id: str):
 
 
 @router.get("/connections/{connection_id}/drive-folders")
-async def drive_folders(request: Request, connection_id: str, parent: str = ""):
-    """Folders to pick from: the starting points, or the subfolders of ``parent``."""
-    if len(parent) > 200:
+async def drive_folders(request: Request, connection_id: str, parent: str = "", q: str = ""):
+    """Folders to pick from: the starting points, or the subfolders of ``parent``.
+
+    With ``q``, folders whose name contains it instead: everywhere, or only in the starting
+    point or shared drive given as ``parent``.
+    """
+    if len(parent) > 200 or len(q) > 100:
         return _error("invalid_request", 400)
 
     def work(_session, _conn, service):
+        if q.strip():
+            return _search_folders(service, parent, q.strip())
         if not parent:
             drives = (
                 service.drives()
@@ -223,3 +229,43 @@ async def drive_folders(request: Request, connection_id: str, parent: str = ""):
         )
 
     return _with_connection(request, connection_id, work)
+
+
+def _search_folders(service, location: str, words: str) -> JSONResponse:
+    """Name search. A location narrows it: My Drive means folders the user owns."""
+    where = [
+        f"mimeType = '{FOLDER_MIME_TYPE}'",
+        "trashed = false",
+        f"name contains '{escape_drive_query(words)}'",
+    ]
+    scope = {"corpora": "allDrives"}
+    if location == MY_DRIVE:
+        where.append("'me' in owners")
+        scope = {"corpora": "user"}
+    elif location == SHARED_WITH_ME:
+        where.append("sharedWithMe = true")
+        scope = {"corpora": "user"}
+    elif location:
+        scope = {"corpora": "drive", "driveId": location}
+    response = (
+        service.files()
+        .list(
+            q=" and ".join(where),
+            pageSize=MAX_LISTED_FOLDERS,
+            fields="nextPageToken,files(id,name)",
+            spaces="drive",
+            includeItemsFromAllDrives=True,
+            supportsAllDrives=True,
+            **scope,
+        )
+        .execute()
+    )
+    entries = [
+        {"id": f["id"], "name": f.get("name") or f["id"], "choosable": True}
+        for f in response.get("files", [])
+        if f.get("id")
+    ]
+    return JSONResponse(
+        {"folders": entries, "truncated": bool(response.get("nextPageToken"))},
+        headers=_NO_STORE,
+    )

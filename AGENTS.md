@@ -125,9 +125,22 @@ with Open WebUI's native tool-server UI:
   with a `preview` for when a user raises the tier; their audit whitelist is ids/versions/flags only
   (reasons, evidence, assessment and prescriptions live only in the user's Capella documents). All
   aggregates in the context are computed in the gateway and missing data is `null`, never `0`.
-- `/mcp/telegram` registers `system_get_current_time`,
-  `telegram_list_destinations`, and `telegram_send_message`. Bot credentials are
-  configured through the private HTTP API, never through a model-visible tool.
+- `/mcp/telegram` registers `system_get_current_time` plus `telegram_list_destinations`,
+  `telegram_read_posts`, `telegram_send_message`, `telegram_edit_message`,
+  `telegram_delete_message` and `telegram_react`. Bot credentials are configured through the
+  private HTTP API, never through a model-visible tool. **What a client may do is set per channel
+  and per client** (`telegram_channel_permissions`, `providers/telegram/permissions.py`): read
+  on/off, and send/edit/delete/react each `off` | `direct` | `ask`. Without a row a client that
+  holds the read tools may read and nothing else. Permissions are set only from the Channels
+  screen on `/connections` (`/api/telegram/channels` and `/api/telegram/permissions`, browser
+  session + CSRF), which keeps the client grant in step (`sync_grant`); handlers call `require()`
+  and `ToolSpec.tier_resolver` picks LOW or MEDIUM from the channel's mode, so `/api/tool-risk`
+  refuses these tools. Edit and delete work only on posts sent through the gateway.
+  The Bot API has no history: posts are collected by webhook
+  (`providers/telegram/inbound.py`, `POST /webhooks/telegram/{connection_id}`, secret header;
+  needs a public https `BASE_URL`), stored Fernet-encrypted in `telegram_posts` for 30 days, and
+  only from the moment the channel is added. A webhook another program set is never replaced
+  (`connection_metadata["reading"] = "in_use"`). Post text is never logged or audited.
 - Apex is two products. **Apex Finance** (`/mcp/apex`) is the personal finance app:
   bookkeeping (`apex_*`: invoices, timesheets, expenses) and spending questions
   (`apex_transactions_*`). **Apex Invest** (`/mcp/apex-wealth`) is wealth and investments.
@@ -484,12 +497,22 @@ Run the server locally: `uv run uvicorn gateway.app:create_app --factory --reloa
   its scopes into `DEFAULT_SCOPES` and enable it in `OAUTH_ENABLED_PRODUCTS` in
   `oauth/google.py` at the same time — not before.
 
+## Web pages
+
+`/connections`, `/access` and the consent page are plain HTML/CSS/JS in `src/gateway/access/`
+(`page.css`, `ui.js`, one script per page; fonts in `access/fonts/`, served from
+`/access/fonts/`). Light only. Their CSP has no inline styles or scripts, so style with classes,
+and put server data on the page with `textContent` (`el()` in `ui.js`), never as HTML.
+Permission screens show each tool's title, one-line summary and Read/Change/Delete group from
+`access/labels.py`; the long model description is not shown.
+
 ## Adding a tool (checklist)
 
 1. Define a pydantic input model and a handler `(model, ctx, session) -> result`.
 2. Build the authorized client via `providers/google/client.py`.
 3. Register a `ToolSpec` with the right `RiskLevel` (+ `preview_builder` if mutating).
-4. Add a `_SAFE_FIELDS` whitelist entry in `audit/log.py`.
+4. Add a `_SAFE_FIELDS` whitelist entry in `audit/log.py` and a one-line summary in
+   `access/labels.py` (`tests/test_tool_labels.py` fails without it).
 5. If it needs a new Google scope, add it to `oauth/google.py` and `DEFAULT_SCOPES`.
 6. Wire the module's `register()` into a `Connector` in `connectors/registry.py`.
 7. Add tests; run pytest + ruff.

@@ -75,7 +75,7 @@ async function run() {
   let t = boot({});
   await sleep(80);
   let d = t.document;
-  assert.equal(d.documentElement.getAttribute('data-theme'), 'light');
+  assert.equal(d.documentElement.hasAttribute('data-theme'), false, 'light only');
   assert.equal(d.documentElement.dir, 'ltr');
   const groups = [...d.querySelectorAll('.group')].map((g) => g.textContent);
   assert.deepEqual(groups, ['Assets', 'Debts']);
@@ -123,12 +123,12 @@ async function run() {
   click(d.querySelectorAll('svg.line circle')[3]);
   assert.match(d.querySelector('#tip').textContent, /1,100/, 'tapping a point shows its value');
 
-  // 4. Opened by the net-worth tool itself, in Persian + dark.
-  t = boot({ toolName: 'apex_wealth_get_net_worth_history', args: { months: 6 }, locale: 'fa-IR', theme: 'dark', initial: history(6) });
+  // 4. Opened by the net-worth tool itself, in Persian.
+  t = boot({ toolName: 'apex_wealth_get_net_worth_history', args: { months: 6 }, locale: 'fa-IR', initial: history(6) });
   await sleep(80);
   d = t.document;
   assert.equal(d.documentElement.dir, 'rtl');
-  assert.equal(d.documentElement.getAttribute('data-theme'), 'dark');
+  assert.equal(d.documentElement.hasAttribute('data-theme'), false, 'light only');
   assert.equal(d.querySelector('.tab[aria-selected=true]').textContent, 'ارزش خالص');
   assert.equal(d.querySelectorAll('svg.line circle').length, 6);
   assert.equal(d.querySelector('.seg [aria-pressed=true]').textContent.startsWith('۶') || d.querySelector('.seg [aria-pressed=true]').textContent.startsWith('6'), true);

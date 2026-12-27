@@ -6,22 +6,22 @@
 <title>Telegram</title>
 <style>
 {{SHARED_CSS}}
-.form { padding: 12px 14px; display: grid; gap: 10px; }
-.dests { display: flex; flex-wrap: wrap; gap: 8px; }
-.dest { min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2); cursor: pointer; text-align: start; }
-.dest[aria-checked="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); font-weight: 600; }
-.dest small { color: var(--muted); margin-inline-start: 6px; font-weight: 400; }
-textarea { min-height: 120px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface-2); resize: vertical; width: 100%; unicode-bidi: plaintext; }
-.row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.row .grow { flex: 1; }
+.form { display: grid; gap: 14px; padding: 6px 18px 18px; }
+.lab { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+textarea.field { min-height: 112px; unicode-bidi: plaintext; }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .count { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .count.over { color: var(--danger); }
-.silent { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; cursor: pointer; }
-.receipt { margin: 0 14px 12px; padding: 12px; border-radius: 10px; border: 1px solid var(--border); }
-.receipt.ok { background: color-mix(in srgb, var(--ok) 12%, transparent); border-color: var(--ok); }
-.receipt.warn { background: color-mix(in srgb, var(--warn) 14%, transparent); border-color: var(--warn); }
-.receipt strong { display: block; }
+.silent { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
+.silent input { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
+.send { display: inline-flex; align-items: center; gap: 8px; }
+.receipt { margin: 4px 18px 18px; padding: 16px; border-radius: 12px; background: var(--tint); }
+.receipt.warn { background: var(--warn-tint); color: var(--warn); }
+.receipt strong { display: block; font-size: 16px; font-weight: 600; }
 .preview { margin: 6px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--muted); max-height: 120px; overflow: auto; unicode-bidi: plaintext; }
+.receipt.warn .preview { color: inherit; }
+.sheet p::first-line { font-size: 16px; font-weight: 600; }
+.sheet .btn-danger { background: var(--text); }
 .busy { opacity: .55; pointer-events: none; }
 </style>
 </head>
@@ -36,12 +36,14 @@ textarea { min-height: 120px; padding: 10px 12px; border-radius: 10px; border: 1
   var MAX = 4096;
   var STRINGS = {
     en: { title: 'Telegram', to: 'Send to', message: 'Message', send: 'Send', silent: 'Send silently', none: 'No verified destinations. Connect Telegram and verify a channel first.',
-      confirm: 'Send this message to “%s”? It is posted immediately and cannot be recalled.', ok: 'Send', cancel: 'Cancel',
+      noSend: 'This assistant may not post to any channel. You can change that in Channels on the Connections page.',
+      confirm: 'Send this to “%s”?\nIt is posted right away.', ok: 'Send now', cancel: 'Keep editing',
       sentTo: 'Sent to “%s”', duplicate: 'This exact message had already been sent, so it was not posted again.',
       unconfirmed: 'Delivery not confirmed', unconfirmedBody: 'Telegram did not confirm whether the message arrived. It may or may not be in the channel. Check the channel before trying again; sending the same text again will be refused.',
       notSent: 'Not sent', another: 'Write another', edit: 'Edit message', failed: 'Could not load destinations: ', refresh: 'Refresh', sending: 'Sending…' },
     fa: { title: 'تلگرام', to: 'ارسال به', message: 'پیام', send: 'ارسال', silent: 'ارسال بی‌صدا', none: 'مقصد تاییدشده‌ای نیست. ابتدا تلگرام را وصل و یک کانال را تایید کنید.',
-      confirm: 'این پیام به «%s» ارسال شود؟ فوراً منتشر می‌شود و قابل بازگشت نیست.', ok: 'ارسال', cancel: 'انصراف',
+      noSend: 'این دستیار اجازه انتشار در هیچ کانالی ندارد. می‌توانید آن را از بخش کانال‌ها در صفحه اتصال‌ها تغییر دهید.',
+      confirm: 'این پیام به «%s» ارسال شود؟\nبلافاصله منتشر می‌شود.', ok: 'همین حالا ارسال شود', cancel: 'ادامه ویرایش',
       sentTo: 'به «%s» ارسال شد', duplicate: 'همین پیام قبلاً ارسال شده بود، پس دوباره منتشر نشد.',
       unconfirmed: 'تحویل تایید نشد', unconfirmedBody: 'تلگرام تایید نکرد که پیام رسیده است یا نه. ممکن است در کانال باشد یا نباشد. پیش از تلاش دوباره کانال را بررسی کنید؛ ارسال دوباره همین متن رد می‌شود.',
       notSent: 'ارسال نشد', another: 'پیام تازه', edit: 'ویرایش پیام', failed: 'بارگذاری مقصدها ممکن نشد: ', refresh: 'تازه‌سازی', sending: 'در حال ارسال…' }
@@ -77,7 +79,9 @@ textarea { min-height: 120px; padding: 10px 12px; border-radius: 10px; border: 1
     });
     return el;
   }
-  var REFRESH = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 11a8 8 0 10-2.3 5.7M20 4v7h-7"/></svg>';
+  var SVG = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
+  var REFRESH = SVG + '<path d="M20 12a8 8 0 1 1-2.3-5.6M20 3v4.5h-4.5"/></svg>';
+  var SEND = SVG + '<path d="M21 4L3 11l6.5 2.5L12 20z"/><path d="M21 4L9.5 13.5"/></svg>';
   function icon(svg) { var s = document.createElement('span'); s.style.display = 'contents'; s.innerHTML = svg; return s; } // static literals only
 
   function dest() { return state.dests.filter(function (d) { return d.alias === state.alias; })[0] || null; }
@@ -90,7 +94,10 @@ textarea { min-height: 120px; padding: 10px 12px; border-radius: 10px; border: 1
       state.loaded = true; state.error = ''; render();
     }).catch(function (e) { state.loaded = true; state.error = t('failed') + cleanError(e.message); render(); });
   }
-  function setDests(list) {
+  function setDests(all) {
+    // Only channels this client may post to; the gateway enforces it either way.
+    var list = all.filter(function (d) { return !d.permissions || d.permissions.send !== 'off'; });
+    state.none = all.length ? 'noSend' : 'none';
     state.dests = list;
     if (!dest()) state.alias = list.length ? list[0].alias : null;
   }
@@ -104,7 +111,8 @@ textarea { min-height: 120px; padding: 10px 12px; border-radius: 10px; border: 1
       state.sending = true; state.error = ''; render();
       var args = { destination: d.alias, text: text };
       if (state.silent) args.disable_notification = true;
-      app.callTool('telegram_send_message', args).then(function (res) {
+      // The question above already asked, so a channel set to "asks me first" is not asked twice.
+      app.callTool('telegram_send_message', args, { confirm: function () { return true; } }).then(function (res) {
         state.sending = false;
         if (res && res.status === 'sent') { state.phase = 'sent'; state.result = { dest: label(d), duplicate: !!res.duplicate, text: text }; }
         else { state.phase = 'failed'; state.result = { kind: 'unconfirmed', text: text }; }
@@ -143,12 +151,18 @@ textarea { min-height: 120px; padding: 10px 12px; border-radius: 10px; border: 1
     if (state.phase !== 'compose') {
       body = receipt();
     } else if (!state.dests.length) {
-      body = h('div', { class: 'empty' }, t('none'));
+      body = h('div', { class: 'empty' }, t(state.none || 'none'));
     } else {
-      var area = h('textarea', { dir: 'auto', 'aria-label': t('message'), maxlength: String(MAX) });
+      var area = h('textarea', { class: 'field', id: 'msg', dir: 'auto', rows: '4', maxlength: String(MAX) });
       area.value = state.text;
       var count = h('span', { class: 'count' + (state.text.length > MAX ? ' over' : '') }, state.text.length + ' / ' + MAX);
-      var sendBtn = h('button', { class: 'btn btn-primary', type: 'button', onclick: send }, state.sending ? t('sending') : t('send'));
+      var sendBtn = h('button', { class: 'btn btn-primary send', type: 'button', onclick: send }, [icon(SEND), state.sending ? t('sending') : t('send')]);
+      var select = h('select', { class: 'field dest', id: 'dest' }, state.dests.map(function (d) {
+        var name = label(d) + (d.title && d.username ? ' (@' + d.username + ')' : '');
+        return h('option', { value: d.alias }, name);
+      }));
+      select.value = state.alias;
+      select.addEventListener('change', function () { state.alias = select.value; });
       function sync() {
         state.text = area.value;
         count.textContent = state.text.length + ' / ' + MAX;
@@ -159,13 +173,9 @@ textarea { min-height: 120px; padding: 10px 12px; border-radius: 10px; border: 1
       var silent = h('input', { type: 'checkbox', checked: state.silent });
       silent.addEventListener('change', function () { state.silent = silent.checked; });
       body = h('div', { class: 'form' + (state.sending ? ' busy' : '') }, [
-        h('div', { class: 'muted' }, t('to')),
-        h('div', { class: 'dests', role: 'radiogroup', 'aria-label': t('to') }, state.dests.map(function (d) {
-          return h('button', { class: 'dest', type: 'button', role: 'radio', 'aria-checked': String(d.alias === state.alias), onclick: function () { state.alias = d.alias; render(); } },
-            [label(d), d.title && d.username ? h('small', {}, '@' + d.username) : null]);
-        })),
-        area,
-        h('div', { class: 'row' }, [h('label', { class: 'silent' }, [silent, t('silent')]), h('span', { class: 'grow' }), count, sendBtn])
+        h('div', {}, [h('label', { class: 'lbl', for: 'dest' }, t('to')), select]),
+        h('div', {}, [h('div', { class: 'lab' }, [h('label', { class: 'lbl', for: 'msg' }, t('message')), count]), area]),
+        h('div', { class: 'row' }, [h('label', { class: 'silent' }, [silent, t('silent')]), sendBtn])
       ]);
     }
     var card = h('div', { class: 'card' }, [

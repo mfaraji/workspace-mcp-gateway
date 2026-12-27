@@ -143,9 +143,54 @@ def _redirect_allowed(redirect_uri: str, registered: list) -> bool:
     return False
 
 
+def _client_name(value) -> str | None:
+    return value.strip()[:255] or None if isinstance(value, str) else None
+
+
+_names: dict[str, str | None] = {}
+
+
+def client_name(settings: Settings, client_id: str) -> str | None:
+    """The application's own name, for a client approved before names were stored."""
+    if client_id in _names:
+        return _names[client_id]
+    name = None
+    try:
+        if client_id.startswith("https://"):
+            name = _client_name(_cimd_document(settings, client_id).get("client_name"))
+        else:
+            app = _clerk_application(settings, client_id)
+            name = _client_name(app.get("name")) if app else None
+    except (HTTPException, httpx.HTTPError, KeyError, TypeError, ValueError, AttributeError):
+        pass
+    _names[client_id] = name  # remembered even when unknown, so a page asks only once
+    return name
+
+
+def _clerk_application(settings: Settings, client_id: str) -> dict | None:
+    if not settings.clerk_backend_api_key:
+        return None
+    with httpx.Client(
+        timeout=10,
+        follow_redirects=False,
+        headers={"Authorization": "Bearer " + settings.clerk_backend_api_key.get_secret_value()},
+    ) as client:
+        for offset in range(0, 1000, 100):
+            response = client.get(
+                "https://api.clerk.com/v1/oauth_applications",
+                params={"limit": 100, "offset": offset},
+            )
+            response.raise_for_status()
+            entries = response.json()["data"]
+            found = next((a for a in entries if a.get("client_id") == client_id), None)
+            if found or len(entries) < 100:
+                return found
+    return None
+
+
 def _registered_cimd_client(
     settings: Settings, client_id: str, redirect_uri: str, scope: str
-) -> None:
+) -> str | None:
     document = _cimd_document(settings, client_id)
     requested = set(scope.split())
     if (
@@ -154,41 +199,28 @@ def _registered_cimd_client(
         or not requested <= _CIMD_SCOPES
     ):
         raise HTTPException(400, "Invalid OAuth consent request")
+    return _client_name(document.get("client_name"))
 
 
-def registered_client(settings: Settings, client_id: str, redirect_uri: str, scope: str) -> None:
+def registered_client(
+    settings: Settings, client_id: str, redirect_uri: str, scope: str
+) -> str | None:
     """Independently validate the client, redirect and scopes before recording a grant."""
     if client_id.startswith("https://"):
         return _registered_cimd_client(settings, client_id, redirect_uri, scope)
     if not settings.clerk_backend_api_key:
         raise HTTPException(503, "Consent validation is not configured")
     try:
-        with httpx.Client(
-            timeout=10,
-            follow_redirects=False,
-            headers={
-                "Authorization": "Bearer " + settings.clerk_backend_api_key.get_secret_value()
-            },
-        ) as client:
-            for offset in range(0, 1000, 100):
-                response = client.get(
-                    "https://api.clerk.com/v1/oauth_applications",
-                    params={"limit": 100, "offset": offset},
-                )
-                response.raise_for_status()
-                entries = response.json()["data"]
-                app = next((a for a in entries if a.get("client_id") == client_id), None)
-                if app:
-                    if (
-                        redirect_uri not in app.get("redirect_uris", [])
-                        or not set(scope.split()) <= set(app.get("scopes", "").split())
-                        or "mcp:tools" not in scope.split()
-                        or not app.get("consent_screen_enabled")
-                    ):
-                        raise HTTPException(400, "Invalid OAuth consent request")
-                    return
-                if len(entries) < 100:
-                    break
+        app = _clerk_application(settings, client_id)
+        if app is not None:
+            if (
+                redirect_uri not in app.get("redirect_uris", [])
+                or not set(scope.split()) <= set(app.get("scopes", "").split())
+                or "mcp:tools" not in scope.split()
+                or not app.get("consent_screen_enabled")
+            ):
+                raise HTTPException(400, "Invalid OAuth consent request")
+            return _client_name(app.get("name"))
     except (httpx.HTTPError, KeyError, TypeError, ValueError):
         raise HTTPException(503, "Could not validate the OAuth client") from None
     raise HTTPException(400, "OAuth client is not registered")
@@ -279,10 +311,11 @@ def context(body: ConsentContext, request: Request):
     settings = get_settings()
     subject = browser_subject(request, settings)
     connectors = consent_tools(request, body.resource, subject)
-    registered_client(settings, body.client_id, body.redirect_uri, body.scope)
+    name = registered_client(settings, body.client_id, body.redirect_uri, body.scope)
     intent = URLSafeTimedSerializer(settings.session_secret, salt=_INTENT_SALT).dumps(
         {
             "sub": subject,
+            "name": name,
             **body.model_dump(),
         }
     )
@@ -292,7 +325,7 @@ def context(body: ConsentContext, request: Request):
         known = personal_tool_names(connectors)
         tools = sorted(set(grant.tools) & known) if grant and not grant.revoked else []
     return JSONResponse(
-        {"intent": intent, "connectors": connectors, "tools": tools},
+        {"intent": intent, "connectors": connectors, "tools": tools, "new": grant is None},
         headers={"Cache-Control": "no-store"},
     )
 
@@ -313,6 +346,7 @@ def approve(body: ConsentApproval, request: Request):
         if intent["sub"] != subject:
             raise ValueError
         validated = ConsentContext(**intent)
+        name = intent.get("name")
     except (BadSignature, ValueError, KeyError, TypeError):
         raise HTTPException(400, "Invalid or expired consent request") from None
     connectors = consent_tools(request, validated.resource, subject)
@@ -333,6 +367,8 @@ def approve(body: ConsentApproval, request: Request):
                 tools=[],
             )
             session.add(grant)
+        if name:
+            grant.client_name = name
         previous = set(grant.tools or []) if not grant.revoked else set()
         grant.tools, grant.revoked = sorted((previous - known) | set(body.tools)), False
     return {"saved": True}

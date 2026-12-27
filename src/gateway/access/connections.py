@@ -7,6 +7,7 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
+from gateway.access.account import account_email
 from gateway.access.admin import is_admin
 from gateway.access.routes import browser_user, owner
 from gateway.config import Settings, get_settings
@@ -102,10 +103,15 @@ def connection_status(
         if conn is None:
             return {"status": "not_connected", "account": None, "action": "bot_token"}
         username = (conn.connection_metadata or {}).get("username")
+        channels = getattr(conn, "telegram_destinations", [])
         return {
             "status": "connected",
             "account": f"@{username}" if username else None,
             "action": "bot_token",
+            "channels": [
+                {"title": d.title, "enabled": d.enabled}
+                for d in sorted(channels, key=lambda d: d.alias)
+            ],
         }
 
     if isinstance(upstream, ApexUpstream):
@@ -183,6 +189,11 @@ def connections(request: Request):
     if not request.session.get("csrf"):
         raise HTTPException(401, "Browser sign-in required")
     tool_counts = {c["slug"]: len(c["tools"]) for c in request.app.state.access_catalog}
+    read_only = {
+        c["slug"]
+        for c in request.app.state.access_catalog
+        if c["tools"] and all(t.get("risk") == "read" for t in c["tools"])
+    }
     root = settings.base_url.rstrip("/")
     with session_scope() as session:
         user = get_or_create_user(session, auth)
@@ -196,6 +207,7 @@ def connections(request: Request):
                 else "user",
                 "mcp_url": f"{root}/mcp/{c.slug}",
                 "tool_count": tool_counts.get(c.slug, 0),
+                "read_only": c.slug in read_only,
                 **connection_status(c, session, user.id, auth, settings),
             }
             for c in CONNECTORS
@@ -219,6 +231,7 @@ def connections(request: Request):
     # One-time message queued by the OAuth callback (e.g. Gmail label instructions).
     return {
         "csrf": request.session["csrf"],
+        "account": account_email(settings, auth.clerk_subject),
         "connectors": items,
         "notice": request.session.pop("notice", None),
     }

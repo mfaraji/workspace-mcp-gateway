@@ -183,12 +183,27 @@ async function run() {
   assert.equal(upd.arguments.body_text, 'Fresh');
   assert.equal(upd.arguments.body_html, '', 'old HTML alternative is dropped');
 
-  // 5. Persian, dark, RTL.
-  t = boot({ locale: 'fa-IR', theme: 'dark', initial: { messages: MESSAGES } });
+  // Deleting from the draft editor confirms first and returns to the draft list.
+  t = boot({ initial: { drafts: d9 }, drafts: d9 });
+  await sleep(50);
+  d = t.document;
+  click(d.querySelector('.item .row'));
+  await sleep(10);
+  click(by(d, 'button', 'Delete draft'));
+  await sleep(10);
+  assert.match(d.querySelector('.sheet').textContent, /Delete the draft “Old”\?/);
+  click(d.querySelector('.sheet .btn-danger'));
+  await sleep(40);
+  assert.deepEqual(t.calls.find((c) => c.name === 'google_gmail_delete_draft').arguments, { draft_id: 'd9' });
+  assert.equal(d.querySelector('.form'), null, 'editor closed');
+  assert.equal(d.querySelectorAll('.item').length, 0);
+
+  // 5. Persian, RTL.
+  t = boot({ locale: 'fa-IR', initial: { messages: MESSAGES } });
   await sleep(50);
   d = t.document;
   assert.equal(d.documentElement.dir, 'rtl');
-  assert.equal(d.documentElement.getAttribute('data-theme'), 'dark');
+  assert.equal(d.documentElement.hasAttribute('data-theme'), false, 'light only');
   assert.match(d.querySelector('h1').textContent, /ایمیل/);
   assert.match(d.getElementById('root').textContent, /پیش‌نویس‌ها/);
   console.log('gmail widget harness: all assertions passed');

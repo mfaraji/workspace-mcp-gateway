@@ -65,14 +65,14 @@ async function run() {
   assert.match(d.querySelector('.badge.up').textContent, /▲.*2\.08%/);
   assert.equal(d.querySelectorAll('tbody tr').length >= 2, true, 'sources table');
   assert.ok(d.querySelector('details summary').textContent.includes('Excluded'), 'excluded sources');
-  assert.ok(d.querySelector('svg path.line'), 'chart line (built with createElementNS)');
-  assert.equal(d.querySelector('svg').namespaceURI, 'http://www.w3.org/2000/svg');
+  assert.ok(d.querySelector('.chart svg path.line'), 'chart line (built with createElementNS)');
+  assert.equal(d.querySelector('.chart svg').namespaceURI, 'http://www.w3.org/2000/svg');
   assert.equal(d.documentElement.dir, 'ltr');
   assert.match(d.querySelector('.unit').textContent, /IRR per 1 USD/);
   assert.equal(d.querySelectorAll('.pair select')[0].options.length, 3, 'currency picker from finance_list_currencies');
 
   // chart tooltip on pointer move
-  d.querySelector('svg').dispatchEvent(new t.window.Event('pointermove'));
+  d.querySelector('.chart svg').dispatchEvent(new t.window.Event('pointermove'));
   assert.match(d.querySelector('.tip').textContent, /60,\d{3}/, 'tooltip falls back to the latest point');
   assert.ok(!d.querySelector('.tip').hidden, 'tooltip shown');
 
@@ -111,12 +111,12 @@ async function run() {
   await sleep(80);
   assert.match(t.document.body.textContent, /No rate data for this pair/);
 
-  // 3. Persian locale, dark theme, RTL, Persian digits; history-first result seeds history.
-  t = boot({ locale: 'fa-IR', theme: 'dark', firstResult: hist(30) });
+  // 3. Persian locale, RTL (light only), Persian digits; history-first result seeds history.
+  t = boot({ locale: 'fa-IR', firstResult: hist(30) });
   await sleep(80);
   d = t.document;
   assert.equal(d.documentElement.dir, 'rtl');
-  assert.equal(d.documentElement.getAttribute('data-theme'), 'dark');
+  assert.equal(d.documentElement.hasAttribute('data-theme'), false, 'light only');
   assert.match(d.querySelector('.big').textContent, /[۰-۹]/, 'persian digits');
   assert.match(d.querySelector('.stats').textContent, /خرید/);
   assert.equal(d.querySelector('.chart').style.direction || 'ltr', 'ltr');

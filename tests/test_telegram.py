@@ -131,14 +131,10 @@ def test_send_message_builds_send_message_body(monkeypatch):
     )
     destination = SimpleNamespace(id=uuid.uuid4(), alias="announcements", chat_id="-100123")
     session = SimpleNamespace(add=lambda _value: None, commit=lambda: None)
-    scalar_values = iter([destination, None])
-    session.scalar = lambda _statement: next(scalar_values)
+    session.scalar = lambda _statement: None
     session.rollback = lambda: None
-    monkeypatch.setattr(
-        telegram_write,
-        "get_connection",
-        lambda _session, _user_id: SimpleNamespace(id=uuid.uuid4()),
-    )
+    monkeypatch.setattr(telegram_write, "require", lambda *_: (destination, "direct"))
+    monkeypatch.setattr(telegram_write, "_store_own_post", lambda *_: None)
 
     args = telegram_write.SendMessageInput(
         destination="announcements",
@@ -167,7 +163,18 @@ def test_telegram_registers_only_safe_model_tools():
     telegram_write.register(registry, settings)
     specs = {spec.name: spec for spec in registry._specs}
 
-    assert set(specs) == {"telegram_list_destinations", "telegram_send_message"}
+    assert set(specs) == {
+        "telegram_list_destinations",
+        "telegram_read_posts",
+        "telegram_send_message",
+        "telegram_edit_message",
+        "telegram_delete_message",
+        "telegram_react",
+    }
+    # What a channel allows decides each change, per client.
+    for name in ("send_message", "edit_message", "delete_message", "react"):
+        assert specs[f"telegram_{name}"].tier_resolver is not None
+    assert specs["telegram_read_posts"].risk is RiskLevel.READ
     assert specs["telegram_list_destinations"].risk is RiskLevel.READ
     assert specs["telegram_send_message"].risk is RiskLevel.MUTATING
     assert specs["telegram_send_message"].requires_confirmation is False

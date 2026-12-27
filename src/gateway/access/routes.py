@@ -18,6 +18,7 @@ from itsdangerous import BadSignature, URLSafeTimedSerializer
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
+from gateway.access.account import account_email
 from gateway.access.policy import (
     grant_for,
     is_shared,
@@ -32,8 +33,15 @@ from gateway.db.models import ClientGrant, User, UserToolSetting
 from gateway.identity.models import AuthenticatedUser, IdentityError
 from gateway.identity.resolver import _resolve_oauth, get_or_create_user
 from gateway.oauth.clerk import authorization_endpoint, issuer_url, token_endpoint
+from gateway.providers.telegram.permissions import TELEGRAM_TOOLS, forget_client
 
 router = APIRouter()
+
+
+def client_name(settings, client_id: str) -> str | None:
+    from gateway.access.consent import client_name as lookup  # consent imports this module
+
+    return lookup(settings, client_id)
 
 
 def browser_user(request: Request) -> AuthenticatedUser:
@@ -189,6 +197,34 @@ def stylesheet():
     )
 
 
+_STATIC = Path(__file__).parent
+_FONTS = frozenset(p.name for p in (_STATIC / "fonts").glob("*.woff2"))
+
+
+@router.get("/access/fonts/{name}")
+def font(name: str):
+    from starlette.responses import Response
+
+    if name not in _FONTS:
+        raise HTTPException(404, "Not found")
+    return Response(
+        (_STATIC / "fonts" / name).read_bytes(),
+        media_type="font/woff2",
+        headers={"Cache-Control": "public, max-age=604800"},
+    )
+
+
+@router.get("/access/ui.js")
+def shared_script():
+    from starlette.responses import Response
+
+    return Response(
+        (_STATIC / "ui.js").read_text(),
+        media_type="text/javascript",
+        headers={"Cache-Control": "no-cache"},
+    )
+
+
 @router.get("/access/page.js")
 def script():
     from starlette.responses import Response
@@ -262,9 +298,13 @@ def catalog(request: Request):
                 ClientGrant.user_id == user.id, ClientGrant.issuer == issuer_url(settings)
             )
         ).all()
+        for g in grants:
+            if not g.client_name and not g.revoked:
+                g.client_name = client_name(settings, g.client_id)
         entries = [
             {
                 "client_id": g.client_id,
+                "name": g.client_name or g.client_id,
                 "tools": [t for t in g.tools if t in names],
                 "revoked": g.revoked,
             }
@@ -278,7 +318,9 @@ def catalog(request: Request):
         }
     return {
         "csrf": request.session["csrf"],
+        "account": account_email(settings, auth.clerk_subject),
         "target": target["client"] if target else None,
+        "target_name": client_name(settings, target["client"]) if target else None,
         "grants": entries,
         "risk": risk,
         "connectors": visible,
@@ -334,7 +376,7 @@ def set_tool_risk(body: TierBody, request: Request):
     auth = owner(request)
     csrf(request)
     spec = request.app.state.access_specs.get(body.tool)
-    if spec is None or spec.default_tier is None or is_shared(spec):
+    if spec is None or spec.default_tier is None or is_shared(spec) or spec.tier_resolver:
         raise HTTPException(400, "Unknown tool")
     with session_scope() as session:
         user = get_or_create_user(session, auth)
@@ -371,4 +413,6 @@ def revoke(client_id: str, request: Request):
             raise HTTPException(404, "Grant not found")
         remaining = set(grant.tools or []) - known if not grant.revoked else set()
         grant.tools, grant.revoked = sorted(remaining), not remaining
+        if known & set(TELEGRAM_TOOLS):
+            forget_client(session, get_settings(), user.id, client_id)
     return {"revoked": True}

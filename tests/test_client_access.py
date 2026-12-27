@@ -313,11 +313,16 @@ def test_telegram_catalog_only_returns_requested_connector_and_client(store):
     assert result["scoped"] is True
     assert [c["slug"] for c in result["connectors"]] == ["telegram"]
     assert result["grants"] == [
-        {"client_id": "client-a", "tools": ["telegram_list_destinations"], "revoked": False}
+        {
+            "client_id": "client-a",
+            "name": "client-a",
+            "tools": ["telegram_list_destinations"],
+            "revoked": False,
+        }
     ]
 
 
-def test_scoped_save_rejects_other_connectors_and_preserves_their_grants(store):
+def test_scoped_save_rejects_other_connectors_and_preserves_their_grants(store, monkeypatch):
     scope, alice, _ = store
     with scope() as session:
         session.add(
@@ -341,7 +346,10 @@ def test_scoped_save_rejects_other_connectors_and_preserves_their_grants(store):
             "google_calendar_list_events",
             "telegram_list_destinations",
         }
+    forgotten = []
+    monkeypatch.setattr(routes, "forget_client", lambda *args: forgotten.append(args[-1]))
     routes.revoke("client-a", telegram_request("DELETE"))
+    assert forgotten == ["client-a"]  # channel settings go with the access
     with scope() as session:
         grant = policy.grant_for(session, alice, _settings(), "client-a")
         assert grant.tools == ["google_calendar_list_events"]

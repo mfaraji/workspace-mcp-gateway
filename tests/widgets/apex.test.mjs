@@ -71,7 +71,7 @@ async function run() {
   let t = boot({ rawList: true });
   await sleep(60);
   let d = t.document;
-  assert.equal(d.documentElement.getAttribute('data-theme'), 'light');
+  assert.equal(d.documentElement.hasAttribute('data-theme'), false, 'light only');
   assert.equal(d.documentElement.dir, 'ltr');
   assert.equal(d.querySelectorAll('.row').length, 2, 'two clients (list of bare objects parsed)');
   assert.match(d.body.textContent, /Acme Corp/);
@@ -122,7 +122,7 @@ async function run() {
   assert.equal(created[2].arguments.period_start, '2026-11-01');
   assert.deepEqual(created[2].arguments.entries, [{ work_date: '2026-11-01', description: 'Build widget', hours: 7.5 }]);
   assert.match(d.querySelector('.note').textContent, /draft invoice/);
-  assert.equal(d.querySelector('.card-head h1').textContent, 'Apex billing', 'back on the list');
+  assert.equal(d.querySelector('.card-head h1').textContent, 'Billing', 'back on the list');
 
   // 3. Direct client -> invoice with line items.
   click(d.querySelectorAll('.row')[1]);
@@ -174,14 +174,14 @@ async function run() {
   assert.equal(upd.entries[0].hours, 9);
   assert.match(d.body.textContent, /11\.5 h/, 'updated hours shown');
 
-  // 6. Last-timesheet tool opens the editor; fa/RTL/dark; hostile text stays text.
-  t = boot({ toolName: 'apex_get_last_timesheet', locale: 'fa-IR', theme: 'dark',
+  // 6. Last-timesheet tool opens the editor; fa/RTL; hostile text stays text.
+  t = boot({ toolName: 'apex_get_last_timesheet', locale: 'fa-IR',
     initial: { id: 'x', periodStart: '2026-10-16', periodEnd: '2026-10-31', notes: '<img src=x onerror=alert(1)>',
       entries: [{ workDate: '2026-10-17', description: '<b>bold</b>', hours: 1 }] } });
   await sleep(60);
   d = t.document;
   assert.equal(d.documentElement.dir, 'rtl');
-  assert.equal(d.documentElement.getAttribute('data-theme'), 'dark');
+  assert.equal(d.documentElement.hasAttribute('data-theme'), false, 'light only');
   assert.ok(d.querySelector('.entry'), 'editor opened');
   assert.match(d.querySelector('.btn-primary').textContent, /ذخیره/);
   assert.equal(d.querySelector('img'), null, 'no markup injection');

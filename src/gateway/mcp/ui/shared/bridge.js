@@ -46,10 +46,6 @@
 
     function applyContext(ctx) {
       app.ctx = Object.assign(app.ctx, ctx || {});
-      var theme = app.ctx.theme;
-      if (theme === 'dark' || theme === 'light') {
-        document.documentElement.setAttribute('data-theme', theme);
-      }
       var locale = app.ctx.locale || navigator.language || 'en';
       document.documentElement.lang = locale;
       var rtl = /^(fa|ar|he|ur)\b/i.test(locale);

@@ -15,6 +15,7 @@ from gateway.db.models import ProviderConnection, TelegramDestination
 from gateway.providers.base import CallContext
 from gateway.providers.registry import ToolError
 from gateway.providers.telegram.client import PROVIDER, TELEGRAM_API_KEY, telegram_request
+from gateway.providers.telegram.inbound import remove_webhook
 
 _ALIAS_RE = re.compile(r"^[a-z][a-z0-9_-]{1,63}$")
 
@@ -36,6 +37,8 @@ def connect_bot(session: Session, user_id: uuid.UUID, bot_token: str, settings) 
         raise ToolError("provider_error", "Telegram returned an invalid bot profile.")
 
     previous = get_connection(session, user_id)
+    if previous is not None:
+        remove_webhook(settings, previous)
     previous_bot_id = (
         str((previous.connection_metadata or {}).get("bot_id")) if previous is not None else None
     )
@@ -52,10 +55,11 @@ def connect_bot(session: Session, user_id: uuid.UUID, bot_token: str, settings) 
     return conn.connection_metadata
 
 
-def disconnect_bot(session: Session, user_id: uuid.UUID) -> bool:
+def disconnect_bot(session: Session, user_id: uuid.UUID, settings) -> bool:
     conn = get_connection(session, user_id)
     if conn is None:
         return False
+    remove_webhook(settings, conn)
     session.delete(conn)
     session.flush()
     return True

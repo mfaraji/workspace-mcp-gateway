@@ -68,7 +68,7 @@ async function run() {
   await sleep(60);
   let d = t.document;
   assert.equal(d.documentElement.dir, 'ltr');
-  assert.equal(d.documentElement.getAttribute('data-theme'), 'light');
+  assert.equal(d.documentElement.hasAttribute('data-theme'), false, 'light only');
   const rows = [...d.querySelectorAll('li.file')];
   assert.equal(rows.length, 3);
   assert.ok(rows[0].querySelector('.badge.sheet'), 'sheet icon');
@@ -77,7 +77,7 @@ async function run() {
   assert.match(rows[1].textContent, /2\.5 MB/, 'size formatted');
   assert.match(rows[1].textContent, /Nov/, 'date formatted');
   assert.ok(t.sizes.length > 0, 'reported size');
-  assert.match(d.querySelector('h1').textContent, /Recent files/);
+  assert.match(d.querySelector('h1').textContent, /Drive/);
 
   // Details and open-in-Drive via ui/open-link.
   rows[0].querySelector('.row').click();
@@ -95,7 +95,7 @@ async function run() {
   assert.equal(t.calls.at(-1).name, 'google_drive_search_files');
   assert.equal(t.calls.at(-1).arguments.query, 'scan');
   assert.equal(d.querySelectorAll('li.file').length, 1);
-  assert.match(d.querySelector('h1').textContent, /scan/);
+  assert.equal(d.querySelector('input[type=search]').value, 'scan', 'search term stays in the box');
 
   t = boot({});
   await sleep(60);
@@ -120,13 +120,13 @@ async function run() {
   assert.equal(d.querySelectorAll('li.file').length, 1);
   assert.ok(d.querySelector('.detail'), 'metadata result is expanded');
 
-  // Persian, dark, RTL; names are text, never markup.
-  t = boot({ locale: 'fa-IR', theme: 'dark', firstResult: { files: [{ ...FILES[1], name: '<img src=x onerror=alert(1)>گزارش.pdf' }], next_page_token: null } });
+  // Persian, RTL; names are text, never markup.
+  t = boot({ locale: 'fa-IR', firstResult: { files: [{ ...FILES[1], name: '<img src=x onerror=alert(1)>گزارش.pdf' }], next_page_token: null } });
   await sleep(60);
   d = t.document;
   assert.equal(d.documentElement.dir, 'rtl');
-  assert.equal(d.documentElement.getAttribute('data-theme'), 'dark');
-  assert.match(d.querySelector('h1').textContent, /فایل‌های اخیر/);
+  assert.equal(d.documentElement.hasAttribute('data-theme'), false, 'light only');
+  assert.match(d.querySelector('h1').textContent, /درایو/);
   assert.match(d.querySelector('.name .n').textContent, /<img src=x/, 'shown literally');
   assert.equal(d.querySelector('li.file img'), null, 'no injected element');
   assert.ok(buttonByText(d, 'جستجو'));

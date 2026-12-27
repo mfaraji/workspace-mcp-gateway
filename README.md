@@ -203,15 +203,26 @@ BUSINESS workspace; wealth tools need a PERSONAL one). Unpermitted tools are hid
 discovery and from the consent and `/access` pages, and return `forbidden` if called.
 The per-client consent still applies on top (tool granted ∩ Apex permits).
 
-Telegram exposes `telegram_list_destinations` and `telegram_send_message`.
-Each Open WebUI user connects one BotFather token through Settings →
-Integrations; the token is validated and encrypted without entering model
+Telegram exposes `telegram_list_destinations`, `telegram_read_posts`,
+`telegram_send_message`, `telegram_edit_message`, `telegram_delete_message` and
+`telegram_react`. Each user connects one BotFather token on `/connections` (or
+Settings → Integrations); the token is validated and encrypted without entering model
 context. Channel aliases are accepted only after the gateway verifies that the
 bot is a channel administrator with permission to post.
+
+**Channels** on the Telegram row of `/connections` sets, for each channel and each
+client, whether it may read, send, edit, delete and react, and whether an action runs
+directly or asks you first. A new channel is read only. Edit and delete apply only to
+posts sent through the gateway. Reading uses a Telegram webhook at
+`BASE_URL/webhooks/telegram/…`, so `BASE_URL` must be public https, and only posts made
+after the channel is added are visible; they are stored encrypted for 30 days. If the
+bot's updates already go to another program, the gateway leaves that alone and reading
+stays off (use a separate bot).
 
 Private Telegram settings routes use the same trusted headers as MCP:
 
 - `GET /api/telegram/status`
+- `GET /api/telegram/channels` and `PUT /api/telegram/permissions`
 - `PUT` / `DELETE /api/telegram/connection`
 - `POST /api/telegram/destinations`
 - `POST` / `DELETE /api/telegram/destinations/{alias}`
@@ -490,4 +501,4 @@ working on the same mount; leave `WEB_SEARCH_MCP_API_KEY` empty to disable the k
 
 ## Connections page
 
-Sign in at `/connections` to see every connector, whether you have connected it, the linked account, and its `/mcp/<slug>` URL. Cards offer Connect/Disconnect (Google), Add API key (Apex) Connect bot (Telegram) and Connect (wger API key) using the existing endpoints. Client tool permissions stay at `/access`.
+Sign in at `/connections` to see every connector, whether you have connected it, the linked accounts and what each shares, and its `/mcp/<slug>` URL. Rows offer Google accounts (add, default, sharing, disconnect), the Telegram bot and its channels, the wger API key and, for administrators, the web search tokens. What each client may do is set at `/access`.

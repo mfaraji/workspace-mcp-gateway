@@ -6,28 +6,25 @@
 <title>Google Tasks</title>
 <style>
 {{SHARED_CSS}}
-.add { display: flex; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--border); }
-.progress { height: 3px; background: var(--surface-2); }
-.progress > div { height: 100%; background: var(--ok); transition: width .25s; }
+.card-head h1 { flex: none; max-width: 60%; }
+.count { flex: 1; min-width: 0; margin-inline-start: 6px; font-size: 14px; color: var(--muted); }
+.add { display: flex; gap: 8px; padding: 4px 18px 14px; }
 ul { list-style: none; margin: 0; padding: 0; }
-li.task { display: flex; align-items: flex-start; gap: 4px; padding: 2px 6px 2px 8px; border-bottom: 1px solid var(--border); }
-li.task:last-child { border-bottom: 0; }
-.check { flex: none; width: 40px; height: 40px; display: grid; place-items: center; background: none; border: 0; cursor: pointer; padding: 0; }
-.box { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--muted); display: grid; place-items: center; transition: background .15s, border-color .15s; }
+li.task { display: flex; align-items: center; gap: 6px; min-height: 60px; padding: 5px 10px; border-top: 1px solid var(--border); }
+.check { flex: none; width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 999px; background: none; cursor: pointer; }
+.box { width: 24px; height: 24px; border-radius: 50%; border: 1.5px solid var(--edge); display: grid; place-items: center; color: #fff; }
 .check:hover .box { border-color: var(--accent); }
-.check:focus-visible { outline: 2px solid var(--accent); border-radius: 10px; }
-.done .box { background: var(--ok); border-color: var(--ok); }
-.box svg { width: 13px; height: 13px; stroke: #fff; stroke-width: 3; fill: none; opacity: 0; }
+.done .box { background: var(--accent); border-color: var(--accent); }
+.box svg { opacity: 0; }
 .done .box svg { opacity: 1; }
-.body { flex: 1; min-width: 0; padding: 9px 4px; }
-.title { display: block; width: 100%; text-align: start; background: none; border: 0; padding: 0; cursor: text; overflow-wrap: anywhere; }
-.done .title { text-decoration: line-through; color: var(--muted); }
-.notes { color: var(--muted); font-size: 12px; margin-top: 2px; overflow-wrap: anywhere; }
-.chip { display: inline-block; margin-top: 4px; padding: 1px 8px; border-radius: 999px; font-size: 12px; background: var(--surface-2); color: var(--muted); }
-.chip.overdue { background: color-mix(in srgb, var(--danger) 16%, transparent); color: var(--danger); }
-.edit { width: 100%; min-height: 34px; padding: 0 8px; border-radius: 8px; border: 1px solid var(--accent); background: var(--surface-2); }
-.foot { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-top: 1px solid var(--border); }
-.foot .grow { flex: 1; }
+.body { flex: 1; min-width: 0; padding: 4px; }
+.title { display: block; position: relative; width: 100%; text-align: start; background: none; border: 0; padding: 11px 0; margin: -11px 0; cursor: text; font-weight: 500; overflow-wrap: anywhere; }
+.done .title { text-decoration: line-through; color: var(--muted); font-weight: 400; }
+.notes { color: var(--muted); font-size: 14px; overflow-wrap: anywhere; }
+.chip { display: block; font-size: 14px; color: var(--muted); }
+.chip.overdue { color: var(--danger); font-weight: 500; }
+.edit { width: 100%; min-height: 44px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--edge); background: var(--surface); }
+.foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; padding: 6px 4px; border-top: 1px solid var(--border); }
 .busy { opacity: .55; pointer-events: none; }
 </style>
 </head>
@@ -43,11 +40,11 @@ li.task:last-child { border-bottom: 0; }
     en: { title: 'Tasks', open: 'open', add: 'Add a task', addBtn: 'Add', empty: 'No tasks here yet.',
       allDone: 'All done', showDone: 'Show completed', hideDone: 'Hide completed', more: 'Load more',
       refresh: 'Refresh', del: 'Delete task', cancel: 'Cancel', confirmDelete: 'Delete “%s”?', delOk: 'Delete',
-      markDone: 'Mark as done', markOpen: 'Mark as not done', failed: 'That did not work: ', overdue: 'Overdue' },
+      markDone: 'Mark as done', markOpen: 'Mark as not done', failed: 'That did not work: ', overdue: 'Overdue', today: 'Today' },
     fa: { title: 'کارها', open: 'باز', add: 'افزودن کار', addBtn: 'افزودن', empty: 'هنوز کاری نیست.',
       allDone: 'همه انجام شد', showDone: 'نمایش انجام‌شده‌ها', hideDone: 'پنهان کردن انجام‌شده‌ها', more: 'بیشتر',
       refresh: 'تازه‌سازی', del: 'حذف کار', cancel: 'انصراف', confirmDelete: '«%s» حذف شود؟', delOk: 'حذف',
-      markDone: 'انجام شد', markOpen: 'انجام نشده', failed: 'انجام نشد: ', overdue: 'عقب‌افتاده' }
+      markDone: 'انجام شد', markOpen: 'انجام نشده', failed: 'انجام نشد: ', overdue: 'عقب‌افتاده', today: 'امروز' }
   };
   var lang = 'en';
   function t(key, arg) {
@@ -74,9 +71,10 @@ li.task:last-child { border-bottom: 0; }
     });
     return el;
   }
-  var CHECK = '<svg viewBox="0 0 16 16"><path d="M3 8.5l3.2 3L13 4.8"/></svg>';
-  var TRASH = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12h10l1-12M9 7V4h6v3"/></svg>';
-  var REFRESH = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 11a8 8 0 10-2.3 5.7M20 4v7h-7"/></svg>';
+  var SVG = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
+  var CHECK = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+  var CROSS = SVG + '<path d="M6 6l12 12M18 6L6 18"/></svg>';
+  var REFRESH = SVG + '<path d="M20 12a8 8 0 1 1-2.3-5.6M20 3v4.5h-4.5"/></svg>';
   function icon(svg) { var s = document.createElement('span'); s.style.display = 'contents'; s.innerHTML = svg; return s; } // static literals only
 
   function normalize(task) {
@@ -91,12 +89,14 @@ li.task:last-child { border-bottom: 0; }
     if (isNaN(d)) return null;
     var locale = document.documentElement.lang || 'en';
     var label;
-    try { label = new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(d); }
+    try { label = new Intl.DateTimeFormat(locale, { month: 'long', day: 'numeric', timeZone: 'UTC' }).format(d); }
     catch (e) { label = task.due.slice(0, 10); }
     var now = new Date();
     var today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
     var overdue = !task.done && d.getTime() < today;
-    return h('span', { class: 'chip' + (overdue ? ' overdue' : ''), title: overdue ? t('overdue') : '' }, label);
+    if (overdue) label = t('overdue') + (lang === 'fa' ? '، ' : ', ') + label;
+    else if (d.toISOString().slice(0, 10) === new Date(today).toISOString().slice(0, 10)) label = t('today');
+    return h('span', { class: 'chip' + (overdue ? ' overdue' : '') }, label);
   }
 
   function setError(message) { state.error = message ? t('failed') + message : ''; render(); }
@@ -172,7 +172,7 @@ li.task:last-child { border-bottom: 0; }
     }, h('span', { class: 'box' }, icon(CHECK)));
     var titleBtn = h('button', { class: 'title', type: 'button', onclick: function () { edit(task, body, titleBtn); } }, task.title || '—');
     var body = h('div', { class: 'body' }, [titleBtn, task.notes ? h('div', { class: 'notes' }, task.notes) : null, dueChip(task)]);
-    var del = h('button', { class: 'icon-btn', type: 'button', 'aria-label': t('del'), title: t('del'), onclick: function () { remove(task); } }, icon(TRASH));
+    var del = h('button', { class: 'icon-btn', type: 'button', 'aria-label': t('del'), title: t('del'), onclick: function () { remove(task); } }, icon(CROSS));
     row.append(check, body, del);
     row.className = cls;
     return row;
@@ -194,7 +194,6 @@ li.task:last-child { border-bottom: 0; }
     var open = state.tasks.filter(function (x) { return !x.done; });
     var done = state.tasks.filter(function (x) { return x.done; });
     var total = state.tasks.length;
-    var pct = total ? Math.round((done.length / total) * 100) : 0;
 
     var addInput = h('input', { class: 'field', type: 'text', placeholder: t('add'), 'aria-label': t('add'), maxlength: '1024' });
     var addBtn = h('button', { class: 'btn btn-primary', type: 'button' }, t('addBtn'));
@@ -209,17 +208,15 @@ li.task:last-child { border-bottom: 0; }
     var footer = h('div', { class: 'foot' }, [
       h('button', { class: 'btn btn-ghost', type: 'button', onclick: function () { state.showDone = !state.showDone; fetchList(); } },
         state.showDone ? t('hideDone') : t('showDone')),
-      h('span', { class: 'grow' }),
       state.next ? h('button', { class: 'btn btn-ghost', type: 'button', onclick: function () { fetchList({ token: state.next }); } }, t('more')) : null
     ]);
 
     var summary = open.length ? open.length + ' ' + t('open') : (total ? t('allDone') : '');
     var card = h('div', { class: 'card' + (state.adding ? ' busy' : '') }, [
-      h('div', { class: 'card-head' }, [h('h1', {}, t('title')), h('span', { class: 'muted' }, summary), refresh]),
-      state.showDone && total ? h('div', { class: 'progress', 'aria-hidden': 'true' }, h('div', { style: 'width:' + pct + '%' })) : null,
+      h('div', { class: 'card-head' }, [h('h1', {}, t('title')), h('span', { class: 'count' }, summary), refresh]),
+      h('div', { class: 'add' }, [addInput, addBtn]),
       state.error ? h('div', { class: 'error', role: 'alert' }, state.error) : null,
       visible.length ? list : h('div', { class: 'empty' }, total ? t('allDone') : t('empty')),
-      h('div', { class: 'add' }, [addInput, addBtn]),
       footer
     ]);
     root.replaceChildren(card);

@@ -6,31 +6,37 @@
 <title>Apex billing</title>
 <style>
 {{SHARED_CSS}}
-.tabs { display: flex; gap: 4px; padding: 6px 10px; border-bottom: 1px solid var(--border); }
-.tab { min-height: 36px; padding: 0 12px; border-radius: 999px; border: 0; background: transparent; color: var(--muted); cursor: pointer; }
-.tab[aria-selected="true"] { background: var(--surface-2); color: var(--text); font-weight: 600; }
 ul.rows { list-style: none; margin: 0; padding: 0; }
-.row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 14px; border: 0; border-bottom: 1px solid var(--border); background: none; text-align: start; cursor: pointer; min-height: 52px; }
-.row:last-child { border-bottom: 0; }
+ul.rows li + li { border-top: 1px solid var(--border); }
+.row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 9px 18px; border: 0; background: none; text-align: start; cursor: pointer; }
 .row:hover { background: var(--surface-2); }
 .row .main { flex: 1; min-width: 0; }
-.row .name { display: block; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.row .sub { display: block; color: var(--muted); font-size: 12px; }
-.badge { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11px; background: var(--surface-2); color: var(--muted); }
-.badge.ts { color: var(--accent); }
+.row .name { display: block; font-weight: 600; overflow-wrap: anywhere; }
+.row .sub { display: block; color: var(--muted); font-size: 14px; }
 .num { font-variant-numeric: tabular-nums; }
-.form { padding: 12px 14px; display: grid; gap: 10px; }
-.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-label.lbl { display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
-textarea.field { min-height: 64px; padding: 8px 12px; resize: vertical; }
-.entry { display: grid; grid-template-columns: 130px 1fr 80px 40px; gap: 6px; align-items: center; }
-.entry.item { grid-template-columns: 1fr 70px 90px 40px; }
-@media (max-width: 480px) { .entry, .entry.item { grid-template-columns: 1fr 1fr; } .entry .field.desc { grid-column: 1 / -1; order: 3; } }
-.total { display: flex; justify-content: space-between; padding: 6px 2px; font-weight: 600; }
-.actions { display: flex; gap: 8px; justify-content: flex-end; padding: 0 14px 12px; }
-.note { margin: 10px 14px; padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, var(--ok) 14%, transparent); color: var(--ok); }
-select.field { padding-inline: 8px; }
-.chipbar { display: flex; gap: 8px; align-items: center; }
+.form { padding: 6px 18px 18px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.form label.lbl { margin: 0; display: grid; gap: 5px; }
+.grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.lines { display: grid; gap: 8px; }
+.entry, .cols { display: grid; grid-template-columns: 136px minmax(0, 1fr) 64px 44px; gap: 8px; align-items: center; }
+.entry.item, .cols.item { grid-template-columns: 52fr 19fr 29fr 44px; }
+.entry .field { min-width: 0; padding: 0 6px; font-size: 14px; }
+.entry input[type=number] { text-align: end; }
+.cols { font-size: 14px; font-weight: 600; }
+@media (max-width: 420px) {
+  .entry { grid-template-columns: minmax(0, 1fr) 84px 44px; }
+  .entry.item { grid-template-columns: repeat(2, minmax(0, 1fr)) 44px; }
+  .entry .field.desc { grid-column: 1 / -1; order: 1; }
+  .cols { display: none; }
+  .entry + .entry { padding-top: 8px; border-top: 1px solid var(--border); }
+}
+.sum { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.total { margin-inline-start: auto; text-align: end; font-variant-numeric: tabular-nums; }
+.total .big { display: block; font-family: var(--font-head); font-size: 26px; font-weight: 700; line-height: 1.1; }
+.total .small { display: block; color: var(--muted); font-size: 14px; }
+.form .btn-primary { width: 100%; background: var(--text); }
+.hint { margin: 0; color: var(--muted); font-size: 14px; }
+.note { margin: 10px 18px; padding: 10px 12px; border-radius: 10px; background: var(--tint); color: var(--accent); }
 .busy { opacity: .6; pointer-events: none; }
 </style>
 </head>
@@ -43,7 +49,7 @@ select.field { padding-inline: 8px; }
 (function () {
   'use strict';
   var STRINGS = {
-    en: { title: 'Apex billing', clients: 'Clients', timesheets: 'Timesheets', none: 'Nothing here yet.', direct: 'Direct', timesheet: 'Timesheet',
+    en: { title: 'Billing', tsFor: 'Timesheet for %s', invFor: 'Invoice for %s', anHour: ' an hour', filingNote: 'Filing also creates a draft invoice.', clients: 'Clients', timesheets: 'Timesheets', none: 'Nothing here yet.', direct: 'Direct', timesheet: 'Timesheet',
       perHour: '/h', hst: 'HST', back: 'Back', newTs: 'New timesheet', newInv: 'New invoice', lastTs: 'Last period ends', hours: 'h',
       period: 'Period', start: 'Start', end: 'End', notes: 'Notes', entries: 'Entries', addEntry: 'Add entry', addItem: 'Add line',
       date: 'Date', desc: 'What was worked on', descItem: 'Description', qty: 'Qty', rate: 'Rate', hrs: 'Hours', remove: 'Remove', total: 'Total',
@@ -52,7 +58,7 @@ select.field { padding-inline: 8px; }
       confirm: 'Confirm', needDates: 'Enter valid start and end dates (YYYY-MM-DD).', needEntries: 'Add at least one entry with a date and hours.',
       needItems: 'Add at least one line with a description.', needIssue: 'Enter the issue date.', workspace: 'Workspace', switchWs: 'Switch workspace…',
       refresh: 'Refresh', unknown: 'Unnamed' },
-    fa: { title: 'صورتحساب Apex', clients: 'مشتری‌ها', timesheets: 'برگه‌های ساعت', none: 'هنوز چیزی نیست.', direct: 'مستقیم', timesheet: 'برگه ساعت',
+    fa: { title: 'صورتحساب', tsFor: 'برگه ساعت برای %s', invFor: 'فاکتور برای %s', anHour: ' در ساعت', filingNote: 'ثبت برگه یک فاکتور پیش‌نویس هم می‌سازد.', clients: 'مشتری‌ها', timesheets: 'برگه‌های ساعت', none: 'هنوز چیزی نیست.', direct: 'مستقیم', timesheet: 'برگه ساعت',
       perHour: '/ساعت', hst: 'مالیات', back: 'بازگشت', newTs: 'برگه ساعت جدید', newInv: 'فاکتور جدید', lastTs: 'پایان دوره قبل', hours: 'ساعت',
       period: 'دوره', start: 'شروع', end: 'پایان', notes: 'توضیحات', entries: 'ردیف‌ها', addEntry: 'افزودن ردیف', addItem: 'افزودن قلم',
       date: 'تاریخ', desc: 'شرح کار', descItem: 'شرح', qty: 'تعداد', rate: 'نرخ', hrs: 'ساعت', remove: 'حذف', total: 'جمع',
@@ -85,8 +91,11 @@ select.field { padding-inline: 8px; }
     });
     return el;
   }
-  var REFRESH = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 11a8 8 0 10-2.3 5.7M20 4v7h-7"/></svg>';
-  var CLOSE = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+  var SVG = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
+  var REFRESH = SVG + '<path d="M20 12a8 8 0 1 1-2.3-5.6M20 3v4.5h-4.5"/></svg>';
+  var CLOSE = SVG + '<path d="M6 6l12 12M18 6L6 18"/></svg>';
+  var BACK = SVG + '<path d="M15 5l-7 7 7 7"/></svg>';
+  var PLUS = SVG + '<path d="M12 5v14M5 12h14"/></svg>';
   function icon(svg) { var s = document.createElement('span'); s.style.display = 'contents'; s.innerHTML = svg; return s; } // static literals only
 
   // ---- tolerant parsing: Apex responses are passthrough JSON of unknown wrapping ----
@@ -290,12 +299,12 @@ select.field { padding-inline: 8px; }
   function labelled(text, control) { return h('label', { class: 'lbl' }, [text, control]); }
 
   function clientRow(c) {
-    var sub = [c.mode === 'TIMESHEET' ? t('timesheet') : t('direct')];
-    if (c.rate) sub.push(fmtMoney(c.rate) + t('perHour'));
+    var sub = [];
+    if (c.rate) sub.push(fmtMoney(c.rate) + t('anHour'));
     if (c.hst != null) sub.push(t('hst') + ' ' + fmtNum(c.hst) + '%');
     return h('li', {}, h('button', { class: 'row', type: 'button', onclick: function () { openClient(c); } }, [
-      h('span', { class: 'main' }, [h('span', { class: 'name' }, c.name), h('span', { class: 'sub' }, sub.join(' · '))]),
-      h('span', { class: 'badge' + (c.mode === 'TIMESHEET' ? ' ts' : '') }, c.mode === 'TIMESHEET' ? t('timesheet') : t('direct'))]));
+      h('span', { class: 'main' }, [h('span', { class: 'name' }, c.name), h('span', { class: 'sub' }, sub.join(lang === 'fa' ? '، ' : ', '))]),
+      h('span', { class: 'pill' + (c.mode === 'TIMESHEET' ? ' blue' : '') }, c.mode === 'TIMESHEET' ? t('timesheet') : t('direct'))]));
   }
   function tsRow(ts) {
     var c = clientById(ts.clientId);
@@ -305,8 +314,11 @@ select.field { padding-inline: 8px; }
       h('span', { class: 'num muted' }, fmtNum(ts.hours) + ' ' + t('hours'))]));
   }
 
+  function columns(cls, labels) {
+    return h('div', { class: cls, 'aria-hidden': 'true' }, labels.map(function (x) { return h('span', {}, x); }));
+  }
   function entryRows(v) {
-    var wrap = h('div', { class: 'form', style: 'padding:0' });
+    var wrap = h('div', { class: 'lines' }, columns('cols', [t('date'), t('desc'), t('hrs'), '']));
     v.entries.forEach(function (e, i) {
       wrap.appendChild(h('div', { class: 'entry' }, [
         field('date', e.date, function (x) { e.date = x; }, { 'aria-label': t('date') }),
@@ -318,7 +330,7 @@ select.field { padding-inline: 8px; }
     return wrap;
   }
   function itemRows(v) {
-    var wrap = h('div', { class: 'form', style: 'padding:0' });
+    var wrap = h('div', { class: 'lines' }, columns('cols item', [t('descItem'), t('qty'), t('rate'), '']));
     v.items.forEach(function (it, i) {
       wrap.appendChild(h('div', { class: 'entry item' }, [
         field('text', it.description, function (x) { it.description = x; }, { class: 'field desc', placeholder: t('descItem'), 'aria-label': t('descItem'), maxlength: '500' }),
@@ -333,16 +345,21 @@ select.field { padding-inline: 8px; }
   function updateTotal() {
     var v = state.view; if (!v || !totalEl) return;
     var direct = v.kind === 'new' && v.client.mode !== 'TIMESHEET';
-    totalEl.textContent = direct
-      ? fmtMoney(v.items.reduce(function (s, i) { return s + i.quantity * i.rate; }, 0))
-      : fmtNum(v.entries.reduce(function (s, e) { return s + e.hours; }, 0)) + ' ' + t('hours');
+    var big, small = '';
+    if (direct) big = fmtMoney(v.items.reduce(function (s, i) { return s + i.quantity * i.rate; }, 0));
+    else {
+      var hours = v.entries.reduce(function (s, e) { return s + e.hours; }, 0);
+      big = fmtNum(hours) + ' ' + t('hours');
+      if (v.kind === 'new' && v.client.rate) { small = big; big = fmtMoney(hours * v.client.rate); }
+    }
+    totalEl.replaceChildren(h('span', { class: 'small' }, small || t('total')), h('span', { class: 'big' }, big));
   }
 
   function formView() {
     var v = state.view;
     var isEdit = v.kind === 'edit';
     var direct = !isEdit && v.client.mode !== 'TIMESHEET';
-    var title = isEdit ? fmtDate(v.ts.start) + ' – ' + fmtDate(v.ts.end) : v.client.name + ' · ' + (direct ? t('newInv') : t('newTs'));
+    var title = isEdit ? fmtDate(v.ts.start) + ' – ' + fmtDate(v.ts.end) : t(direct ? 'invFor' : 'tsFor').replace('%s', v.client.name);
     var kids = [];
     if (!isEdit && !direct && v.lastEnd) kids.push(h('div', { class: 'muted' }, t('lastTs') + ': ' + fmtDate(v.lastEnd)));
     if (!direct) {
@@ -355,25 +372,26 @@ select.field { padding-inline: 8px; }
         labelled(t('issue'), field('date', v.issue, function (x) { v.issue = x; })),
         labelled(t('due'), field('date', v.due, function (x) { v.due = x; }))]));
     }
-    kids.push(h('div', { class: 'lbl' }, direct ? t('addItem') : t('entries')));
     kids.push(direct ? itemRows(v) : entryRows(v));
-    kids.push(h('button', { class: 'btn', type: 'button', onclick: function () {
+    var more = h('button', { class: 'btn', type: 'button', onclick: function () {
       if (direct) v.items.push({ description: '', quantity: 1, rate: v.client.rate || 0 });
       else v.entries.push({ date: '', description: '', hours: 0 });
-      render(); } }, direct ? t('addItem') : t('addEntry')));
-    totalEl = h('span', { class: 'num' }, '');
-    kids.push(h('div', { class: 'total' }, [h('span', {}, t('total')), totalEl]));
-    var notes = h('textarea', { class: 'field', 'aria-label': t('notes'), maxlength: '2000' }); notes.value = v.notes || '';
+      render(); } }, [icon(PLUS), ' ' + (direct ? t('addItem') : t('addEntry'))]);
+    totalEl = h('div', { class: 'total' });
+    kids.push(h('div', { class: 'sum' }, [more, totalEl]));
+    var notes = h('textarea', { class: 'field', rows: '2', maxlength: '2000' }); notes.value = v.notes || '';
     notes.addEventListener('input', function () { v.notes = notes.value; });
     kids.push(labelled(t('notes'), notes));
     var submitLabel = isEdit ? t('save') : (direct ? t('createInv') : t('file'));
+    kids.push(h('button', { class: 'btn btn-primary', type: 'button', onclick: submit }, submitLabel));
+    if (!isEdit && !direct) kids.push(h('p', { class: 'hint' }, t('filingNote')));
+    var back = h('button', { class: 'icon-btn', type: 'button', title: t('back'), onclick: function () { state.view = null; state.error = ''; render(); } },
+      [h('span', { class: 'flip', 'aria-hidden': 'true' }, icon(BACK)), h('span', { class: 'sr' }, t('back'))]);
+    back.firstChild.style.display = 'inline-grid';
     return [
-      h('div', { class: 'card-head' }, [
-        h('button', { class: 'btn btn-ghost', type: 'button', onclick: function () { state.view = null; state.error = ''; render(); } }, t('back')),
-        h('h1', {}, title)]),
+      h('div', { class: 'card-head has-back' }, [back, h('h1', {}, title)]),
       state.error ? h('div', { class: 'error', role: 'alert' }, state.error) : null,
-      h('div', { class: 'form' }, kids),
-      h('div', { class: 'actions' }, [h('button', { class: 'btn btn-primary', type: 'button', onclick: submit }, submitLabel)])
+      h('div', { class: 'form' }, kids)
     ];
   }
 
@@ -382,14 +400,14 @@ select.field { padding-inline: 8px; }
     var rows = items.map(state.tab === 'clients' ? clientRow : tsRow);
     var picker = null;
     if (state.workspaces.length > 1) {
-      var select = h('select', { class: 'field', 'aria-label': t('workspace'), style: 'width:auto;max-width:160px' },
+      var select = h('select', { class: 'field', 'aria-label': t('workspace') },
         [h('option', { value: '' }, state.workspaceName || t('switchWs'))].concat(state.workspaces.map(function (w) { return h('option', { value: w.id }, str(w.name) || w.id); })));
       select.addEventListener('change', function () { if (select.value) switchWorkspace(select.value); });
       picker = select;
-    } else if (state.workspaceName) picker = h('span', { class: 'badge' }, state.workspaceName);
+    } else if (state.workspaceName) picker = h('span', { class: 'pill' }, state.workspaceName);
     return [
-      h('div', { class: 'card-head' }, [h('h1', {}, t('title')), h('div', { class: 'chipbar' }, [picker,
-        h('button', { class: 'icon-btn', type: 'button', 'aria-label': t('refresh'), title: t('refresh'), onclick: reload }, icon(REFRESH))])]),
+      h('div', { class: 'card-head' }, [h('h1', {}, t('title')), picker,
+        h('button', { class: 'icon-btn', type: 'button', 'aria-label': t('refresh'), title: t('refresh'), onclick: reload }, icon(REFRESH))]),
       h('div', { class: 'tabs', role: 'tablist' }, ['clients', 'timesheets'].map(function (k) {
         return h('button', { class: 'tab', type: 'button', role: 'tab', 'aria-selected': String(state.tab === k), onclick: function () { go(k); } }, t(k)); })),
       state.notice ? h('div', { class: 'note', role: 'status' }, state.notice) : null,
