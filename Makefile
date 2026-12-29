@@ -1,8 +1,6 @@
 .DEFAULT_GOAL := deploy
 
-# Shared release client lives in the sibling infra checkout.
-ORION_DEPLOY ?= ../infra/deployment/deploy.py
-DEPLOY_APP := gateway
+# Build, push and ask Orion over SSH to deploy. Orion only runs the images (mfaraji/infra).
 .PHONY: deploy deploy-check publish status rollback
 deploy deploy-check publish status rollback:
-	@python3 "$(ORION_DEPLOY)" $(if $(filter deploy-check,$@),check,$@) $(DEPLOY_APP)
+	@python3 scripts/orion_release.py $(if $(filter deploy-check,$@),check,$@)
