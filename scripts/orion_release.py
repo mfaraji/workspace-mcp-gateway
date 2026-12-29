@@ -6,7 +6,6 @@ Git revision and image digests over SSH, then pulls, migrates, restarts and heal
 """
 
 import argparse
-import datetime as dt
 import json
 import os
 import socket
@@ -19,22 +18,10 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 REGISTRY = "ghcr.io/mfaraji"
 
-# This repo
-DEFAULT = "gateway"
-APPS = {
-    "gateway": {
-        "packages": {"workspace-mcp-gateway": (".", "Dockerfile")},
-        "tests": [("uv", "run", "ruff", "check", "src", "tests"), ("uv", "run", "pytest", "-q")],
-    }
-}
-
-
-def build_args(package, revision, timestamp):
-    return {}
-
-
-def prepare(context):
-    pass
+# The images are declared in docker-bake.hcl; these names are what Orion expects.
+APP = "gateway"
+PACKAGES = ("workspace-mcp-gateway",)
+TESTS = (("uv", "run", "ruff", "check", "src", "tests"), ("uv", "run", "pytest", "-q"))
 
 
 def run(*args, cwd=None, capture=False, env=None, data=None):
@@ -82,71 +69,43 @@ def archive(repo, commit, directory, *paths):
             src.extractall(directory, filter="data")
 
 
-def publish(app):
-    settings = APPS[app]
-    source = settings.get("source")
-    scope = ("--", source) if source else ()
-    if git("status", "--porcelain", *scope):
+def publish():
+    if git("status", "--porcelain"):
         raise ValueError(f"Commit or isolate outstanding changes in {REPO} before publishing")
     revision = git("rev-parse", "HEAD")
-    if settings.get("at_origin_main"):
-        git("fetch", "--quiet", "origin", "main")
-        if revision != git("rev-parse", "origin/main"):
-            raise ValueError(f"{app} must be at origin/main")
-    # Resolved first, so a missing setting stops the release before any test or push.
-    timestamp = dt.datetime.now(dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-    arguments = {name: build_args(name, revision, timestamp) for name in settings["packages"]}
-    for command in settings["tests"]:
+    for command in TESTS:
         print(f"==> Test: {' '.join(command)}", flush=True)
         run(*command, cwd=REPO, env=dict(os.environ, PYTHONPATH="src"))
-    if git("rev-parse", "HEAD") != revision or git("status", "--porcelain", *scope):
+    if git("rev-parse", "HEAD") != revision or git("status", "--porcelain"):
         raise ValueError("Source changed during checks")
-    images = {}
     with tempfile.TemporaryDirectory() as temp:
-        checkout = Path(temp) / "source"
-        archive(REPO, revision, checkout, *((source,) if source else ()))
-        context = checkout / (source or "")
-        prepare(context)
-        for package, (directory, dockerfile) in settings["packages"].items():
-            metadata = Path(temp) / f"{package}.metadata"
-            command = ["docker", "buildx", "build", "--platform", "linux/amd64"]
-            command += ["--file", str(context / directory / dockerfile)]
-            command += ["--label", f"org.opencontainers.image.revision={revision}"]
-            command += ["--tag", f"{REGISTRY}/{package}:{revision}"]
-            command += ["--metadata-file", str(metadata), "--push", "--progress=plain"]
-            for label in settings.get("labels", ()):
-                command += ["--label", label]
-            for key, value in arguments[package].items():
-                command += ["--build-arg", f"{key}={value}"]
-                # The server compares the web app's public values with its own configuration.
-                if key.startswith("NEXT_PUBLIC_"):
-                    command += ["--label", f"{key}={value}"]
-            print(f"==> Build and push {package}", flush=True)
-            run(*command, str(context / directory))
-            digest = json.loads(metadata.read_text())["containerimage.digest"]
-            images[package] = f"{REGISTRY}/{package}@{digest}"
-            print(f"Published {images[package]}", flush=True)
+        archive(REPO, revision, temp)
+        metadata = Path(temp) / "bake-metadata.json"
+        # --file is required: bake would otherwise merge docker-compose.yml into the build.
+        command = ["docker", "buildx", "bake", "--file", "docker-bake.hcl", "--push"]
+        command += ["--progress=plain", "--metadata-file", str(metadata)]
+        run(*command, cwd=temp, env=dict(os.environ, REVISION=revision))
+        built = json.loads(metadata.read_text())
+    images = {p: f"{REGISTRY}/{p}@{built[p]['containerimage.digest']}" for p in PACKAGES}
     return {"revision": revision, "images": images}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("op", choices=("publish", "deploy", "check", "status", "rollback"))
-    parser.add_argument("app", nargs="?", default=DEFAULT, choices=APPS)
-    args = parser.parse_args()
-    if args.op in ("check", "status", "rollback"):
-        remote(args.op, args.app)
+    op = parser.parse_args().op
+    if op in ("check", "status", "rollback"):
+        remote(op, APP)
         return
     if on_orion():
         raise ValueError("Run builds on the separate development machine")
-    if args.op == "deploy":
-        remote("check", args.app)
-    # Publish everything before touching the server, so a failed build changes nothing there.
-    names = (args.app, *APPS[args.app].get("also_publish", ()))
-    releases = {name: publish(name) for name in names}
-    print(json.dumps(releases), flush=True)
-    if args.op == "deploy":
-        remote("deploy", args.app, releases[args.app])
+    if op == "deploy":
+        remote("check", APP)
+    # Publish before touching the server, so a failed build changes nothing there.
+    release = publish()
+    print(json.dumps(release), flush=True)
+    if op == "deploy":
+        remote("deploy", APP, release)
 
 
 if __name__ == "__main__":
