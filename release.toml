@@ -1,0 +1,6 @@
+# Settings for scripts/orion_release.py, which is the same file in every service.
+app = "gateway"
+tests = [
+  ["uv", "run", "--extra", "dev", "ruff", "check", "src", "tests"],
+  ["uv", "run", "--extra", "dev", "pytest", "-q"],
+]

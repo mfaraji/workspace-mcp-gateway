@@ -3,9 +3,13 @@
 
 Orion never builds. Its receiver (mfaraji/infra, deployment/receiver.py) takes an app name, a full
 Git revision and image digests over SSH, then pulls, migrates, restarts and health-checks.
+
+This file is identical in horizon, apex, signals and workspace-mcp-gateway: change all four.
+What differs is in release.toml (app name, tests, preparation) and docker-bake.hcl (images).
 """
 
 import argparse
+import datetime as dt
 import json
 import os
 import socket
@@ -13,15 +17,11 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import tomllib
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 REGISTRY = "ghcr.io/mfaraji"
-
-# The images are declared in docker-bake.hcl; these names are what Orion expects.
-APP = "gateway"
-PACKAGES = ("workspace-mcp-gateway",)
-TESTS = (("uv", "run", "ruff", "check", "src", "tests"), ("uv", "run", "pytest", "-q"))
 
 
 def run(*args, cwd=None, capture=False, env=None, data=None):
@@ -69,24 +69,47 @@ def archive(repo, commit, directory, *paths):
             src.extractall(directory, filter="data")
 
 
-def publish():
+def at_tip_of_main(revision):
+    git("fetch", "--quiet", "origin", "main")
+    return revision == git("rev-parse", "origin/main")
+
+
+def publish(settings, deploying):
     if git("status", "--porcelain"):
         raise ValueError(f"Commit or isolate outstanding changes in {REPO} before publishing")
     revision = git("rev-parse", "HEAD")
-    for command in TESTS:
+    if deploying and not at_tip_of_main(revision):
+        raise ValueError(
+            "Only the tip of origin/main can be deployed; `make publish` takes any commit"
+        )
+    for command in settings["tests"]:
         print(f"==> Test: {' '.join(command)}", flush=True)
         run(*command, cwd=REPO, env=dict(os.environ, PYTHONPATH="src"))
     if git("rev-parse", "HEAD") != revision or git("status", "--porcelain"):
         raise ValueError("Source changed during checks")
+    env = dict(
+        os.environ,
+        REVISION=revision,
+        BUILD_TIME=dt.datetime.now(dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        # `latest` only names the tip of main; any other commit gets its revision tag alone.
+        LATEST=str(at_tip_of_main(revision)).lower(),
+    )
     with tempfile.TemporaryDirectory() as temp:
-        archive(REPO, revision, temp)
+        context = Path(temp) / "source"
+        archive(REPO, revision, context)
+        if "prepare" in settings:
+            run(*settings["prepare"], str(context), cwd=REPO)
         metadata = Path(temp) / "bake-metadata.json"
         # --file is required: bake would otherwise merge docker-compose.yml into the build.
         command = ["docker", "buildx", "bake", "--file", "docker-bake.hcl", "--push"]
         command += ["--progress=plain", "--metadata-file", str(metadata)]
-        run(*command, cwd=temp, env=dict(os.environ, REVISION=revision))
+        run(*command, cwd=context, env=env)
         built = json.loads(metadata.read_text())
-    images = {p: f"{REGISTRY}/{p}@{built[p]['containerimage.digest']}" for p in PACKAGES}
+    images = {
+        name: f"{REGISTRY}/{name}@{target['containerimage.digest']}"
+        for name, target in built.items()
+        if not name.startswith("buildx.")  # build warnings sit next to the targets
+    }
     return {"revision": revision, "images": images}
 
 
@@ -94,18 +117,20 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("op", choices=("publish", "deploy", "check", "status", "rollback"))
     op = parser.parse_args().op
+    settings = tomllib.loads((REPO / "release.toml").read_text())
+    app = settings["app"]
     if op in ("check", "status", "rollback"):
-        remote(op, APP)
+        remote(op, app)
         return
     if on_orion():
         raise ValueError("Run builds on the separate development machine")
     if op == "deploy":
-        remote("check", APP)
+        remote("check", app)
     # Publish before touching the server, so a failed build changes nothing there.
-    release = publish()
+    release = publish(settings, deploying=op == "deploy")
     print(json.dumps(release), flush=True)
     if op == "deploy":
-        remote("deploy", APP, release)
+        remote("deploy", app, release)
 
 
 if __name__ == "__main__":

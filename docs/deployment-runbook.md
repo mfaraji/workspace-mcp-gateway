@@ -65,6 +65,9 @@ Compose passes these through (`docker-compose.yml`). Required keys:
 | `DEV_TRUST_ALL_ORIGINS` | `false` in prod |
 
 On the development host use `make deploy` to publish and deploy over SSH.
+It accepts only the tip of `main`; `make publish` pushes the image from any clean commit without deploying.
+The commands and `scripts/orion_release.py` are identical in horizon, apex and signals; this repo's settings
+are in `release.toml` and `docker-bake.hcl`.
 The production image includes the code, migrations and Alembic configuration.
 For a production environment change, reapply the active release with
 `~/.local/lib/orion-deploy/compose gateway up -d --no-build --no-deps app`.
