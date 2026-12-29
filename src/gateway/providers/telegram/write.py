@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field
@@ -22,7 +22,10 @@ from gateway.providers.telegram.client import (
     telegram_request,
 )
 from gateway.providers.telegram.permissions import require
-from gateway.providers.telegram.service import execution_key
+from gateway.providers.telegram.service import execution_key, release_key
+
+# The same text to the same channel within this time is a repeat, not a new publication.
+REPEAT_WINDOW = timedelta(minutes=10)
 
 ParseMode = Literal["Markdown", "MarkdownV2", "HTML"]
 
@@ -45,12 +48,20 @@ class SendMessageInput(BaseModel):
 
 def send_message(args: SendMessageInput, ctx: CallContext, session: Session) -> Any:
     destination, _ = require(session, ctx, args.destination, "send")
+    settings = get_settings()
+    # Before the delivery is recorded, so a missing token cannot leave it pending.
+    bot_token = TELEGRAM_API_KEY.get_credentials(session, ctx, settings)
 
     delivery_key, content_hash = execution_key(ctx, destination.id, args.text)
     existing = session.scalar(
         select(TelegramDelivery).where(TelegramDelivery.execution_key == delivery_key)
     )
-    if existing is not None:
+    if existing is not None and (
+        existing.status == "failed" or existing.created_at < datetime.now(UTC) - REPEAT_WINDOW
+    ):
+        release_key(existing)
+        session.flush()
+    elif existing is not None:
         if existing.status == "sent":
             return {
                 "status": "sent",
@@ -61,7 +72,8 @@ def send_message(args: SendMessageInput, ctx: CallContext, session: Session) -> 
         raise ToolError(
             "delivery_in_progress" if existing.status == "pending" else "delivery_unknown",
             "This Telegram publication was already attempted and will not be retried "
-            "automatically.",
+            f"automatically. Check the channel; the same text can be sent again "
+            f"{REPEAT_WINDOW.seconds // 60} minutes after that attempt.",
         )
 
     delivery = TelegramDelivery(
@@ -88,8 +100,6 @@ def send_message(args: SendMessageInput, ctx: CallContext, session: Session) -> 
     if args.parse_mode is not None:
         body["parse_mode"] = args.parse_mode
 
-    settings = get_settings()
-    bot_token = TELEGRAM_API_KEY.get_credentials(session, ctx, settings)
     try:
         result = telegram_request(settings, bot_token, "sendMessage", json=body)
     except TelegramProviderError as exc:
@@ -163,9 +173,11 @@ def _call(session: Session, ctx: CallContext, method: str, body: dict[str, Any])
     telegram_request(settings, token, method, json=body)
 
 
-def _require_own(session: Session, destination: TelegramDestination, message_id: int) -> None:
+def _require_own(
+    session: Session, destination: TelegramDestination, message_id: int
+) -> TelegramDelivery:
     sent = session.scalar(
-        select(TelegramDelivery.id).where(
+        select(TelegramDelivery).where(
             TelegramDelivery.destination_id == destination.id,
             TelegramDelivery.telegram_message_id == str(message_id),
             TelegramDelivery.status == "sent",
@@ -173,11 +185,12 @@ def _require_own(session: Session, destination: TelegramDestination, message_id:
     )
     if sent is None:
         raise ToolError("forbidden", "Only posts sent through this gateway can be changed.")
+    return sent
 
 
 def edit_message(args: EditMessageInput, ctx: CallContext, session: Session) -> dict:
     destination, _ = require(session, ctx, args.destination, "edit")
-    _require_own(session, destination, args.message_id)
+    delivery = _require_own(session, destination, args.message_id)
     body: dict[str, Any] = {
         "chat_id": destination.chat_id,
         "message_id": args.message_id,
@@ -186,6 +199,7 @@ def edit_message(args: EditMessageInput, ctx: CallContext, session: Session) -> 
     if args.parse_mode is not None:
         body["parse_mode"] = args.parse_mode
     _call(session, ctx, "editMessageText", body)
+    release_key(delivery)  # the channel no longer shows the text that was sent
     post = session.scalar(
         select(TelegramPost).where(
             TelegramPost.destination_id == destination.id,
@@ -200,13 +214,14 @@ def edit_message(args: EditMessageInput, ctx: CallContext, session: Session) -> 
 
 def delete_message(args: DeleteMessageInput, ctx: CallContext, session: Session) -> dict:
     destination, _ = require(session, ctx, args.destination, "delete")
-    _require_own(session, destination, args.message_id)
+    delivery = _require_own(session, destination, args.message_id)
     _call(
         session,
         ctx,
         "deleteMessage",
         {"chat_id": destination.chat_id, "message_id": args.message_id},
     )
+    release_key(delivery)
     session.execute(
         delete(TelegramPost).where(
             TelegramPost.destination_id == destination.id,
@@ -243,13 +258,12 @@ def _tier_for(action: str):
 
 
 def _send_message_preview(args: SendMessageInput) -> str:
-    snippet = args.text[:120] + ("..." if len(args.text) > 120 else "")
-    return f'Send Telegram message to {args.destination}: "{snippet}"'
+    # The whole text: the user must see everything they approve.
+    return f'Send Telegram message to {args.destination}: "{args.text}"'
 
 
 def _edit_preview(args: EditMessageInput) -> str:
-    snippet = args.text[:120] + ("..." if len(args.text) > 120 else "")
-    return f'Change post {args.message_id} in {args.destination} to: "{snippet}"'
+    return f'Change post {args.message_id} in {args.destination} to: "{args.text}"'
 
 
 def _delete_preview(args: DeleteMessageInput) -> str:
@@ -270,8 +284,9 @@ def register(registry, settings: Settings) -> None:
             risk=RiskLevel.MUTATING,
             description=(
                 "Post a text message to one verified Telegram channel alias using the current "
-                "user's connected bot. Publishing is immediate and idempotent for the current "
-                "run. Returns the post's message_id."
+                "user's connected bot. Publishing is immediate. The same text to the same "
+                f"channel within {REPEAT_WINDOW.seconds // 60} minutes is not posted "
+                "twice. Returns the post's message_id."
             ),
             input_model=SendMessageInput,
             handler=send_message,

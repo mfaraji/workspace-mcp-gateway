@@ -234,7 +234,7 @@ def test_only_posts_sent_through_the_gateway_can_be_edited_or_deleted(monkeypatc
 def test_a_new_channel_is_read_only_for_approved_clients_and_removal_forgets():
     with rolled_back() as session:
         seed = _seed(session, "google_tasks_list_tasks")
-        permissions.grant_reading_to_all(session, get_settings(), seed.user.id)
+        permissions.grant_reading_to_all(session, get_settings(), seed.user.id, seed.channel)
         assert "telegram_read_posts" in seed.grant.tools
         assert "telegram_send_message" not in seed.grant.tools
         _allow(session, seed, send="direct")

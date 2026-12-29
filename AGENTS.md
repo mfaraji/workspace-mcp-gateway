@@ -140,7 +140,11 @@ with Open WebUI's native tool-server UI:
   (`providers/telegram/inbound.py`, `POST /webhooks/telegram/{connection_id}`, secret header;
   needs a public https `BASE_URL`), stored Fernet-encrypted in `telegram_posts` for 30 days, and
   only from the moment the channel is added. A webhook another program set is never replaced
-  (`connection_metadata["reading"] = "in_use"`). Post text is never logged or audited.
+  (`connection_metadata["reading"] = "in_use"`) or removed; ours is recognised by the connection id
+  in its path and re-registered when `BASE_URL` or `SESSION_SECRET` changes. An alias is never
+  moved to another channel (409). The same text from one client to one channel within 10 minutes is
+  one publication (`write.REPEAT_WINDOW`). `httpx` stays at WARNING: its INFO lines contain the bot
+  token. Post text is never logged or audited.
 - Apex is two products. **Apex Finance** (`/mcp/apex`) is the personal finance app:
   bookkeeping (`apex_*`: invoices, timesheets, expenses) and spending questions
   (`apex_transactions_*`). **Apex Invest** (`/mcp/apex-wealth`) is wealth and investments.

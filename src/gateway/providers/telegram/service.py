@@ -11,7 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from gateway.connectors.apikey import store_api_key
-from gateway.db.models import ProviderConnection, TelegramDestination
+from gateway.db.models import ProviderConnection, TelegramDelivery, TelegramDestination
 from gateway.providers.base import CallContext
 from gateway.providers.registry import ToolError
 from gateway.providers.telegram.client import PROVIDER, TELEGRAM_API_KEY, telegram_request
@@ -122,6 +122,13 @@ def verify_destination(
     if existing is None:
         existing = TelegramDestination(connection_id=conn.id, alias=alias)
         session.add(existing)
+    elif existing.chat_id != str(chat["id"]):
+        # Its permissions, stored posts and sent-message records belong to the other channel.
+        raise ToolError(
+            "conflict",
+            f"The name {alias} is already used for another channel. Choose another name, or "
+            "remove that channel first.",
+        )
     existing.chat_id = str(chat["id"])
     existing.title = str(chat.get("title") or alias)
     existing.username = chat.get("username")
@@ -149,7 +156,12 @@ def remove_destination(session: Session, user_id: uuid.UUID, alias: str) -> bool
 
 
 def execution_key(ctx: CallContext, destination_id: uuid.UUID, text: str) -> tuple[str, str]:
+    """What makes two publications the same: the user, client, channel and text."""
     content_hash = hashlib.sha256(text.encode()).hexdigest()
-    execution_id = ctx.message_id or ctx.automation_id or ctx.chat_id or ctx.request_id
-    raw = f"{ctx.external_user_id}\0{execution_id}\0{destination_id}\0{content_hash}"
+    raw = f"{ctx.external_user_id}\0{ctx.oauth_client_id}\0{destination_id}\0{content_hash}"
     return hashlib.sha256(raw.encode()).hexdigest(), content_hash
+
+
+def release_key(delivery: TelegramDelivery) -> None:
+    """Let the same text be published again. The row stays: it proves the post is ours."""
+    delivery.execution_key = hashlib.sha256(f"released\0{delivery.id}".encode()).hexdigest()

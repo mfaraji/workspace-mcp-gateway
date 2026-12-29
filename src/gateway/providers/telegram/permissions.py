@@ -137,6 +137,34 @@ def sync_grant(session: Session, settings: Settings, user_id: uuid.UUID, grant: 
     grant.tools = sorted((set(grant.tools or []) - set(TELEGRAM_TOOLS)) | tools)
 
 
+def _keep_reading_off(
+    session: Session,
+    settings: Settings,
+    grant: ClientGrant,
+    destinations: Iterable[TelegramDestination],
+) -> None:
+    """Store "no reading" for channels a client without the read tool could not read.
+
+    A missing row means reading is allowed, so giving the client the tool for one channel would
+    otherwise open these too, although the channels screen shows them as off.
+    """
+    if READ_TOOL in (grant.tools or []):
+        return
+    destinations = list(destinations)
+    rows = rows_for_client(session, settings, grant.client_id, (d.id for d in destinations))
+    for destination in destinations:
+        row = rows.get(destination.id)
+        if row is None:
+            row = TelegramChannelPermission(
+                destination_id=destination.id,
+                issuer=issuer_url(settings),
+                client_id=grant.client_id,
+            )
+            session.add(row)
+        row.read = False
+    session.flush()
+
+
 def save(
     session: Session,
     settings: Settings,
@@ -149,6 +177,9 @@ def save(
     unknown = set(changes) - set(destinations)
     if unknown:
         raise ToolError("not_found", "Telegram destination not found.")
+    _keep_reading_off(
+        session, settings, grant, (d for a, d in destinations.items() if a not in changes)
+    )
     rows = rows_for_client(
         session, settings, grant.client_id, (d.id for d in destinations.values())
     )
@@ -168,8 +199,11 @@ def save(
     sync_grant(session, settings, user_id, grant)
 
 
-def grant_reading_to_all(session: Session, settings: Settings, user_id: uuid.UUID) -> None:
+def grant_reading_to_all(
+    session: Session, settings: Settings, user_id: uuid.UUID, added: TelegramDestination
+) -> None:
     """A newly added channel is read only for every client the user has approved."""
+    others = [d for d in list_destinations(session, user_id) if d.id != added.id]
     grants = session.scalars(
         select(ClientGrant).where(
             ClientGrant.user_id == user_id,
@@ -178,6 +212,7 @@ def grant_reading_to_all(session: Session, settings: Settings, user_id: uuid.UUI
         )
     )
     for grant in grants:
+        _keep_reading_off(session, settings, grant, others)
         grant.tools = sorted(set(grant.tools or []) | {LIST_TOOL, READ_TOOL})
 
 
