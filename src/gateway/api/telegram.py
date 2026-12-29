@@ -89,6 +89,7 @@ def _tool_error(exc: ToolError) -> JSONResponse:
         "not_connected": 409,
         "forbidden": 403,
         "not_found": 404,
+        "conflict": 409,
         "rate_limited": 429,
         "provider_timeout": 504,
     }.get(exc.error_code, 502)
@@ -184,7 +185,7 @@ def add_destination(body: DestinationBody, request: Request):
             known = {d.chat_id for d in list_destinations(session, user_id)}
             item = verify_destination(session, ctx, body.alias, body.target, settings)
             if item.chat_id not in known:
-                permissions.grant_reading_to_all(session, settings, user_id)
+                permissions.grant_reading_to_all(session, settings, user_id, item)
             ensure_webhook(settings, get_connection(session, user_id))
             payload = _destination_json(item)
         return JSONResponse(payload, headers={"Cache-Control": "no-store"})
@@ -256,8 +257,8 @@ def channels(request: Request):
                 return _error("not_connected", "Connect a Telegram bot first.", 409)
             destinations = list_destinations(session, user_id)
             reading = (conn.connection_metadata or {}).get("reading", "off")
-            # A bot connected before reading existed starts receiving when this is opened.
-            if reading != "on" and any(d.enabled for d in destinations):
+            # Checked every time: the webhook, BASE_URL or the secret may have changed since.
+            if any(d.enabled for d in destinations):
                 reading = ensure_webhook(settings, conn)
             clients = []
             for grant in session.scalars(

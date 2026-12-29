@@ -12,6 +12,7 @@ import hashlib
 import hmac
 import uuid
 from datetime import UTC, datetime, timedelta
+from urllib.parse import urlsplit
 
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
@@ -40,6 +41,23 @@ def webhook_url(settings: Settings, connection_id: uuid.UUID) -> str:
     return f"{settings.base_url.rstrip('/')}/webhooks/telegram/{connection_id}"
 
 
+def _is_ours(url: str, connection_id: uuid.UUID) -> bool:
+    """Whether a registered webhook is this connection's, also under an earlier ``BASE_URL``."""
+    return urlsplit(url).path.endswith(f"/webhooks/telegram/{connection_id}")
+
+
+def _registration(settings: Settings, connection_id: uuid.UUID) -> str:
+    """Fingerprint of what was registered. Telegram never shows the secret, so a changed
+    ``SESSION_SECRET`` can only be noticed by remembering this."""
+    parts = [webhook_url(settings, connection_id), webhook_secret(settings, connection_id)]
+    return hashlib.sha256("\0".join(parts + ALLOWED_UPDATES).encode()).hexdigest()[:32]
+
+
+def _current_webhook(settings: Settings, token: str) -> str:
+    info = telegram_request(settings, token, "getWebhookInfo")
+    return (info or {}).get("result", {}).get("url") or ""
+
+
 def _token(conn: ProviderConnection) -> str:
     return get_cipher().decrypt(conn.token.encrypted_access_token)
 
@@ -51,16 +69,18 @@ def ensure_webhook(settings: Settings, conn: ProviderConnection) -> str:
     left alone. ``unavailable``: this gateway has no https address or Telegram did not answer.
     """
     url = webhook_url(settings, conn.id)
+    known = conn.connection_metadata or {}
+    registration = _registration(settings, conn.id)
+    registered = known.get("webhook") == registration
     state = "unavailable"
     if url.startswith("https://"):
         try:
             token = _token(conn)
-            info = telegram_request(settings, token, "getWebhookInfo")
-            current = (info or {}).get("result", {}).get("url") or ""
-            if current and current != url:
+            current = _current_webhook(settings, token)
+            if current and not _is_ours(current, conn.id):
                 state = "in_use"
             else:
-                if current != url:
+                if current != url or not registered:
                     telegram_request(
                         settings,
                         token,
@@ -72,18 +92,27 @@ def ensure_webhook(settings: Settings, conn: ProviderConnection) -> str:
                         },
                     )
                 state = "on"
-        except ToolError:
-            state = "unavailable"
-    conn.connection_metadata = {**(conn.connection_metadata or {}), "reading": state}
+        except ToolError as exc:
+            # A passing failure to check says nothing about a webhook that was working.
+            passing = exc.error_code in ("provider_timeout", "provider_error", "rate_limited")
+            if passing and registered and known.get("reading") == "on":
+                state = "on"
+    conn.connection_metadata = {
+        **known,
+        "reading": state,
+        "webhook": registration if state == "on" else None,
+    }
     return state
 
 
 def remove_webhook(settings: Settings, conn: ProviderConnection) -> None:
-    """Best effort, before a bot is disconnected or replaced."""
-    if (conn.connection_metadata or {}).get("reading") != "on" or conn.token is None:
+    """Best effort, before a bot is disconnected or replaced. Only ever removes our own."""
+    if conn.token is None:
         return
     try:
-        telegram_request(settings, _token(conn), "deleteWebhook")
+        token = _token(conn)
+        if _is_ours(_current_webhook(settings, token), conn.id):
+            telegram_request(settings, token, "deleteWebhook")
     except ToolError:
         pass
 

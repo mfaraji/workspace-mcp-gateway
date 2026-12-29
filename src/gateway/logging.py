@@ -32,6 +32,9 @@ def configure_logging() -> None:
         level=level,
         format="%(asctime)s %(levelname)-8s %(name)s %(message)s",
     )
+    # They log every request URL, and a Telegram URL contains the bot token. Whatever LOG_LEVEL is.
+    for name in ("httpx", "httpcore"):
+        logging.getLogger(name).setLevel(logging.WARNING)
 
 
 def get_logger(name: str) -> logging.Logger:

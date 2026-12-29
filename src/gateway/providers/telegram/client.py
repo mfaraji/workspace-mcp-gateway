@@ -31,6 +31,16 @@ _STATUS_ERROR_CODES = {
     429: "rate_limited",
 }
 
+_UNCONFIRMED = "Telegram did not confirm whether the request was delivered."
+# Raised before the request leaves the gateway, so nothing can have been posted.
+_NOT_SENT = (
+    httpx.ConnectError,
+    httpx.ConnectTimeout,
+    httpx.PoolTimeout,
+    httpx.ProxyError,
+    httpx.UnsupportedProtocol,
+)
+
 TELEGRAM_API_KEY = ApiKeyStrategy(
     upstream_provider=PROVIDER,
     display_name="Telegram",
@@ -56,22 +66,24 @@ def telegram_request(
     """Call the Telegram Bot API and return the decoded JSON body.
 
     Raises ``gateway.providers.registry.ToolError`` on transport failures or
-    non-2xx / ``ok: false`` responses.
+    non-2xx / ``ok: false`` responses. ``delivery_unknown`` is set whenever Telegram may have
+    acted on the request: only a failed connection or a clear refusal means it did not.
     """
     url = f"{TELEGRAM_API_BASE}/bot{bot_token}/{method}"
     try:
         response = httpx.post(url, json=json, timeout=30.0)
-    except httpx.TimeoutException as exc:
-        raise TelegramProviderError(
-            "provider_timeout",
-            "Telegram did not confirm whether the request was delivered.",
-            delivery_unknown=True,
-        ) from exc
-    except httpx.HTTPError as exc:
+    except _NOT_SENT as exc:
         raise TelegramProviderError(
             "provider_error", "Telegram is temporarily unavailable."
         ) from exc
+    except httpx.HTTPError as exc:
+        code = "provider_timeout" if isinstance(exc, httpx.TimeoutException) else "provider_error"
+        raise TelegramProviderError(code, _UNCONFIRMED, delivery_unknown=True) from exc
 
+    if response.status_code >= 500:
+        raise TelegramProviderError(
+            "provider_error", f"{_UNCONFIRMED} ({response.status_code})", delivery_unknown=True
+        )
     if response.status_code >= 400:
         detail = response.text[:500] if response.text else str(response.status_code)
         raise TelegramProviderError(
@@ -79,11 +91,13 @@ def telegram_request(
             f"telegram request failed ({response.status_code}): {detail}",
         )
 
-    if not response.content:
-        return None
-
-    body = response.json()
-    if isinstance(body, dict) and body.get("ok") is False:
+    try:
+        body = response.json()
+    except ValueError as exc:
+        raise TelegramProviderError("provider_error", _UNCONFIRMED, delivery_unknown=True) from exc
+    if not isinstance(body, dict):
+        raise TelegramProviderError("provider_error", _UNCONFIRMED, delivery_unknown=True)
+    if body.get("ok") is False:
         description = str(body.get("description", "unknown error"))[:500]
         raise TelegramProviderError("provider_error", f"telegram API error: {description}")
 
