@@ -53,6 +53,7 @@ def register(registry) -> None:
             name="apex_get_business_settings",
             provider=TRANSACTIONS_PROVIDER,
             risk=RiskLevel.READ,
+            read_only_hint=True,
             required_capability=CAP_BUSINESS_SETTINGS,
             description=(
                 "Read a Business or Rental workspace's configuration (read-only; a Personal "

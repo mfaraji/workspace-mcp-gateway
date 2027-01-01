@@ -370,6 +370,7 @@ def register(registry) -> None:
             name="apex_list_expense_categories",
             provider=PROVIDER,
             risk=RiskLevel.READ,
+            read_only_hint=True,
             description=(
                 "List the user's Apex expense categories (id, name, parent). Business categories "
                 "also carry `gifi`: the corporate tax (GIFI) line the category is reported on "

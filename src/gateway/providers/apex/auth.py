@@ -50,6 +50,7 @@ def register(registry) -> None:
             name="apex_list_workspaces",
             provider=PROVIDER,
             risk=RiskLevel.READ,
+            read_only_hint=True,
             description=(
                 "Apex Finance workspaces: list the Apex workspaces you belong to (id, name, "
                 "kind PERSONAL, BUSINESS or RENTAL, capabilities). Pass the id as workspace_id "
@@ -73,6 +74,7 @@ def register_wealth(registry) -> None:
             name="apex_wealth_list_workspaces",
             provider=WEALTH_PROVIDER,
             risk=RiskLevel.READ,
+            read_only_hint=True,
             description=(
                 "Personal wealth: list the Apex workspaces that hold wealth data (PERSONAL "
                 "workspaces). Pass the id as workspace_id to every other apex_wealth_* tool. "

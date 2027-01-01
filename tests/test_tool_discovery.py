@@ -380,12 +380,50 @@ READ_ONLY = {
     "google_calendar_search_events",
     "google_calendar_suggest_time",
     "google_calendar_list_window",
+    "apex_budgets_annual",
+    "apex_budgets_recommend",
+    "apex_budgets_summarize",
+    "apex_get_business_settings",
+    "apex_get_last_timesheet",
+    "apex_gst_export_pdf",
+    "apex_gst_get_period",
+    "apex_gst_list_periods",
+    "apex_list_category_gifi",
+    "apex_list_clients",
     "apex_list_events",
+    "apex_list_expense_categories",
+    "apex_list_review_inbox",
+    "apex_list_timesheets",
+    "apex_list_unbooked_expenses",
+    "apex_list_workspaces",
+    "apex_reimbursements_get",
+    "apex_reimbursements_list",
+    "apex_revenue_summary",
+    "apex_tax_export_pdf",
+    "apex_tax_get_line_detail",
+    "apex_tax_get_year",
+    "apex_tax_list_years",
+    "apex_tax_preview_draft",
+    "apex_transactions_find_categories",
+    "apex_transactions_find_merchants",
+    "apex_transactions_list_accounts",
+    "apex_transactions_list_properties",
+    "apex_transactions_search",
+    "apex_transactions_summarize",
+    "apex_vehicle_list_trips",
+    "apex_vehicle_monthly",
+    "apex_wealth_get_accounts_summary",
+    "apex_wealth_get_investments_summary",
+    "apex_wealth_get_net_worth_history",
+    "apex_wealth_get_positions",
+    "apex_wealth_list_accounts",
+    "apex_wealth_list_manual_holdings",
+    "apex_wealth_list_workspaces",
 }
 
 
 @pytest.mark.asyncio
-async def test_only_the_web_the_clock_mail_and_calendar_say_they_are_read_only():
+async def test_only_these_tools_say_they_are_read_only():
     """A client may run a marked tool without asking the user, so marking one is a decision."""
     mcp = build_mcp(_settings())
     tools = await _published(mcp)

@@ -295,6 +295,7 @@ def register(registry) -> None:
             name="apex_list_review_inbox",
             provider=PROVIDER,
             risk=RiskLevel.READ,
+            read_only_hint=True,
             description=(
                 "List the user's whole Apex review inbox, the same list as the Inbox page. "
                 "The inbox belongs to the user, not to one workspace: no workspace_id is "
@@ -317,6 +318,7 @@ def register(registry) -> None:
             name="apex_list_unbooked_expenses",
             provider=PROVIDER,
             risk=RiskLevel.READ,
+            read_only_hint=True,
             description=(
                 "List expenses waiting in the user's Apex review inbox that are not booked "
                 "yet, so apex_transactions_search cannot find them (usually a draft still "

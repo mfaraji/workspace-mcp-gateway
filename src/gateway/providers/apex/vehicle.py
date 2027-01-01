@@ -208,6 +208,7 @@ def register(registry) -> None:
         ToolSpec(
             name="apex_vehicle_list_trips",
             risk=RiskLevel.READ,
+            read_only_hint=True,
             description=(
                 "List the vehicle trips logged in a Business workspace (newest first), "
                 "optionally for one year or month: id, date, purpose, kilometers and whether "
@@ -222,6 +223,7 @@ def register(registry) -> None:
         ToolSpec(
             name="apex_vehicle_monthly",
             risk=RiskLevel.READ,
+            read_only_hint=True,
             description=(
                 "Month by month for a year (default: this year): business km, what the km are "
                 "worth at the CRA tiered rate (reimbursableAmount), how much has been "

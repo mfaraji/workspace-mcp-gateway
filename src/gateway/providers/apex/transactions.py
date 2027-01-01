@@ -480,6 +480,7 @@ def register(registry) -> None:
                 name=name,
                 provider=TRANSACTIONS_PROVIDER,
                 risk=RiskLevel.READ,
+                read_only_hint=True,
                 description=description,
                 input_model=input_model,
                 handler=handler,

@@ -167,6 +167,7 @@ def register(registry) -> None:
                 name=name,
                 provider=WEALTH_PROVIDER,
                 risk=RiskLevel.READ,
+                read_only_hint=True,
                 description=f"{description} {WEALTH_NOTE}" if renders else description,
                 input_model=input_model,
                 handler=handler,

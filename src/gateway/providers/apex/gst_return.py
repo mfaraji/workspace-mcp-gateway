@@ -348,6 +348,7 @@ def register(registry) -> None:
         ToolSpec(
             name="apex_gst_list_periods",
             risk=RiskLevel.READ,
+            read_only_hint=True,
             description=(
                 "List the GST/HST return periods stored in an incorporated Business workspace: "
                 "period dates, filing frequency, status (DRAFT/FINALIZED), source (IMPORTED from "
@@ -366,6 +367,7 @@ def register(registry) -> None:
         ToolSpec(
             name="apex_gst_get_period",
             risk=RiskLevel.READ,
+            read_only_hint=True,
             description=(
                 "One stored GST/HST period's full working papers: every GST34 line (101 to 115), "
                 "filing method (regular or quick, with the rate), province, due date, payment "
@@ -443,6 +445,7 @@ def register(registry) -> None:
         ToolSpec(
             name="apex_gst_export_pdf",
             risk=RiskLevel.READ,
+            read_only_hint=True,
             description=(
                 "Export a stored GST/HST period as PDF working papers (period, method, due "
                 "date, GST34 lines, tie-outs, checklist), every page stamped 'DRAFT - not "

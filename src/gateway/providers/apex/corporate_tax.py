@@ -832,6 +832,7 @@ def register(registry) -> None:
         ToolSpec(
             name="apex_tax_list_years",
             risk=RiskLevel.READ,
+            read_only_hint=True,
             description=(
                 "List the corporate tax (T2) fiscal years stored in an incorporated Business "
                 "workspace: year, fiscalYearStart and fiscalYearEnd, status (DRAFT/FINALIZED), "
@@ -848,6 +849,7 @@ def register(registry) -> None:
         ToolSpec(
             name="apex_tax_get_year",
             risk=RiskLevel.READ,
+            read_only_hint=True,
             description=(
                 "One stored fiscal year's T2 working papers: fiscalYearStart and fiscalYearEnd, "
                 "income statement and balance sheet "
@@ -871,6 +873,7 @@ def register(registry) -> None:
         ToolSpec(
             name="apex_tax_get_line_detail",
             risk=RiskLevel.READ,
+            read_only_hint=True,
             description=(
                 "The bookkeeping behind one GIFI line's computed amount for a fiscal year: each "
                 "contributing expense or invoice with its original amount and currency, the "
@@ -889,6 +892,7 @@ def register(registry) -> None:
         ToolSpec(
             name="apex_tax_preview_draft",
             risk=RiskLevel.READ,
+            read_only_hint=True,
             description=(
                 "Preview what apex_tax_generate_draft would store for a year, line by line "
                 "against what is stored now (current, proposed, change; claimed amounts the "
@@ -967,6 +971,7 @@ def register(registry) -> None:
         ToolSpec(
             name="apex_list_category_gifi",
             risk=RiskLevel.READ,
+            read_only_hint=True,
             description=(
                 "The business expense categories and the GIFI (T2 Schedule 125) line each one "
                 "goes to in this business: category id, name, gifi_code and description, source "
@@ -1062,6 +1067,7 @@ def register(registry) -> None:
         ToolSpec(
             name="apex_tax_export_pdf",
             risk=RiskLevel.READ,
+            read_only_hint=True,
             description=(
                 "Export a stored fiscal year as PDF working papers (cover with due dates and "
                 "checklist, GIFI schedules with comparatives, Schedules 1 and 8, tax estimate), "

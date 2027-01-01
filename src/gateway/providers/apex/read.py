@@ -156,6 +156,7 @@ def register(registry) -> None:
             name="apex_list_clients",
             provider=PROVIDER,
             risk=RiskLevel.READ,
+            read_only_hint=True,
             description=(
                 "List clients in the Apex workspace, including id, billing mode (DIRECT "
                 "or TIMESHEET), hourly rate, and HST setting. Use this to find a client's "
@@ -173,6 +174,7 @@ def register(registry) -> None:
             name="apex_list_timesheets",
             provider=PROVIDER,
             risk=RiskLevel.READ,
+            read_only_hint=True,
             description="List Apex timesheets, optionally filtered to one client. Timesheets "
             "only cover clients billed by timesheet: for revenue or income use "
             "apex_revenue_summary. " + BILLING_NOTE,
@@ -188,6 +190,7 @@ def register(registry) -> None:
             name="apex_get_last_timesheet",
             provider=PROVIDER,
             risk=RiskLevel.READ,
+            read_only_hint=True,
             description=(
                 "Get the most recent timesheet for a client, by latest period end. Useful "
                 "for defaulting the next billing period's start date (day after the last "
@@ -205,6 +208,7 @@ def register(registry) -> None:
             name="apex_revenue_summary",
             provider=PROVIDER,
             risk=RiskLevel.READ,
+            read_only_hint=True,
             description=(
                 "Business revenue from invoices, for every client of the workspace unless "
                 "client_id is given: total, totals per invoice currency and a per-client "

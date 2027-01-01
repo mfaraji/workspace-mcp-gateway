@@ -55,6 +55,7 @@ def register(registry) -> None:
         "provider": TRANSACTIONS_PROVIDER,
         "required_capability": CAP_REIMBURSEMENTS,
         "risk": RiskLevel.READ,
+        "read_only_hint": True,
     }
     registry.add(
         ToolSpec(

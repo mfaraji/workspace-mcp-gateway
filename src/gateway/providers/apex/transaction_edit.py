@@ -233,6 +233,7 @@ def register(registry) -> None:
             name="apex_transactions_list_accounts",
             provider=TRANSACTIONS_PROVIDER,
             risk=RiskLevel.READ,
+            read_only_hint=True,
             description=(
                 "List the workspace's own accounts (id, name, bank as financialInstitution, "
                 "registration, subtype, currency); no account numbers or balances. Use the id "

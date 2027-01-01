@@ -325,6 +325,7 @@ def register(registry) -> None:
         ToolSpec(
             name="apex_budgets_summarize",
             risk=RiskLevel.READ,
+            read_only_hint=True,
             description=(
                 "Get one month's budget (default: this month), organised as envelopes in "
                 "groups: FIXED obligations, FLEXIBLE spending, SINKING funds (null = not "
@@ -350,6 +351,7 @@ def register(registry) -> None:
         ToolSpec(
             name="apex_budgets_annual",
             risk=RiskLevel.READ,
+            read_only_hint=True,
             description=(
                 "Get how the household did against its budget over a calendar year (default: "
                 "this year): whether it is over or under, which envelopes are responsible and "
@@ -390,6 +392,7 @@ def register(registry) -> None:
         ToolSpec(
             name="apex_budgets_recommend",
             risk=RiskLevel.READ,
+            read_only_hint=True,
             description=(
                 "Propose budget envelopes from the last months of spending: a manageable set "
                 "(about 8-15) grouped as FIXED, FLEXIBLE or SINKING, each with categories, a "
