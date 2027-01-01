@@ -39,6 +39,9 @@ class Settings(BaseSettings):
     gateway_signing_key: SecretStr | None = None
     apex_mcp_audience: str = "apex-mcp-api"
     apex_token_ttl_seconds: int = 120
+    # Horizon's read-only research API (``/mcp/horizon-research``). Empty: the tools answer that it
+    # is not available. Its tokens are signed with the same key, for its own audience only.
+    horizon_research_base_url: str = ""
 
     # Only Gmail messages carrying this label are visible to the Gmail tools.
     gmail_access_label: str = "agent-access"

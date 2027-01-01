@@ -94,6 +94,9 @@ class ToolSpec:
     # Decides the tier of one call from its input, instead of the tool default and the user's
     # per-tool setting (Telegram: set per channel and client). May raise ``ToolError``.
     tier_resolver: Callable[[BaseModel, CallContext, Session], RiskTier] | None = None
+    # The stable error code of a result that is a refusal (None: it is not one). The result still
+    # goes to the client as it is; the audit record gets the code.
+    result_error: Callable[[object], str | None] | None = None
 
     @property
     def default_tier(self) -> RiskTier | None:

@@ -94,6 +94,24 @@ _SUMMARIES: dict[str, dict[str, str]] = {
         "get_net_worth_history": "See net worth over time.",
         "list_workspaces": "See your personal workspaces.",
     },
+    "aim_": {
+        "accounts": "See your simulated accounts.",
+        "reviews": "See the morning and afternoon reviews.",
+        "context": "See a simulated account's cash, holdings and limits.",
+        "opportunities": "See the ideas of a review.",
+        "journal": "See earlier decisions and results.",
+        "decide": "Write a decision in the journal.",
+        "preview": "Check a simulated order before it is placed.",
+        "submit": "Place, cancel or protect simulated orders.",
+        "status": "See what became of a request or order.",
+        "finish": "Close a review.",
+        "performance": "See how a simulated account is doing.",
+        "report": "Save a written performance report.",
+    },
+    "horizon_": {
+        "catalog": "See which research data exists.",
+        "query": "Read research data for a review.",
+    },
     "apex_": {
         "list_clients": "See your clients and their rates.",
         "list_timesheets": "See timesheets.",
@@ -294,6 +312,11 @@ _ABOUT: dict[str, dict[str, str]] = {
         "delete": "Delete trips and remove budget envelopes.",
     },
     "apex-wealth": {"read": "See your accounts, holdings and net worth."},
+    "apex-sandbox": {
+        "read": "See your simulated accounts, reviews and results.",
+        "change": "Decide and place simulated orders. No real money or account is touched.",
+    },
+    "horizon-research": {"read": "Read market and research data."},
     "fitness": {
         "read": "See your training, measurements and food log.",
         "change": "Log workouts, weight and food, and change routines.",

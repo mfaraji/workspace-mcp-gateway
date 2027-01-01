@@ -231,6 +231,46 @@ def apex_call(
     )
 
 
+def contract_answer(response: httpx.Response) -> Any:
+    """The body of a versioned contract answer. A refusal carries the same envelope and is an
+    answer too; anything else that failed is an error as usual."""
+    try:
+        body = response.json()
+    except ValueError:
+        body = None
+    if not (isinstance(body, dict) and "schema_version" in body):
+        _raise_for_apex_status(response)
+        body = None
+    if body is None:
+        from gateway.providers.registry import ToolError
+
+        raise ToolError("provider_error", "the service returned an answer that cannot be read")
+    return body
+
+
+def apex_answer(
+    settings: Settings,
+    creds: ApexCredentials,
+    method: str,
+    path: str,
+    *,
+    params: dict[str, Any] | None = None,
+    json: dict[str, Any] | None = None,
+) -> Any:
+    """Call a route of the sandbox contract and return its envelope, refusals included."""
+    from gateway.providers.registry import ToolError
+
+    url = f"{settings.apex_base_url.rstrip('/')}{path}"
+    headers = {"Authorization": f"Bearer {creds.token}", **creds.headers}
+    try:
+        response = httpx.request(
+            method, url, params=params, json=json, headers=headers, timeout=30.0
+        )
+    except httpx.HTTPError as exc:
+        raise ToolError("provider_error", f"apex request failed: {exc}") from exc
+    return contract_answer(response)
+
+
 def user_workspaces(
     settings: Settings, subject: str | None, client_id: str | None
 ) -> list[dict] | None:

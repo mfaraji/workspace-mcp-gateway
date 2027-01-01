@@ -424,7 +424,12 @@ def _run_pipeline(
         raise ToolError("internal_error", "backing store unavailable") from exc
 
     # The transaction has committed; record the outcome.
-    audit("needs_confirmation" if meta.get("needs_confirmation") else "ok")
+    if meta.get("needs_confirmation"):
+        audit("needs_confirmation")
+    elif spec.result_error and (refused := spec.result_error(result)):
+        audit("error", refused)
+    else:
+        audit("ok")
     return result
 
 

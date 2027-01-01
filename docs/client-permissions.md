@@ -1,7 +1,7 @@
 # OAuth client permissions
 
 Every connector is served separately at `/mcp/<slug>`, including calendar,
-drive, tasks, telegram, fitness, apex, apex-wealth, finance, and recipes (`apex-transactions` is a hidden alias of `apex`, `wger` of `fitness`). `/mcp` remains
+drive, tasks, telegram, fitness, apex, apex-wealth, apex-sandbox, horizon-research, finance, and recipes (`apex-transactions` is a hidden alias of `apex`, `wger` of `fitness`). `/mcp` remains
 a compatibility endpoint. All mounts share one backend and require OAuth.
 Personal tools require a grant for the verified user and OAuth application.
 Shared read-only tools (Market, `/mcp/finance`) are available to authenticated users. Every
@@ -46,6 +46,20 @@ exactly as on the separate endpoints. New Google connectors join it automaticall
 page for it lists all member tools. The separate `/mcp/<slug>` endpoints are unchanged, and
 `/mcp` remains the everything-endpoint. Prefer a separate endpoint when you want one service
 (for example Gmail) switched on or off on its own, or to keep fewer tools in the model's context.
+
+## Endpoints kept apart
+
+`/mcp/apex-sandbox` (`aim_*`, simulated investment accounts) and `/mcp/horizon-research`
+(`horizon_*`, research data) are served at their own address only (`Connector.own_mount_only`).
+`/mcp`, its consent page and its setup links never offer them, so adding them changed no existing
+client. Register both as resources in Clerk. They are built for an automation client such as Dana:
+
+- The grant here says which tools the application may call. Apex separately checks that the owner
+  gave this OAuth client an open grant on the sandbox account; both must hold on every call.
+- Sandbox writes are low risk (they run without a question) because no real account can be reached.
+- A refusal of the contract is returned as an answer with its code, and audited as an error.
+- `horizon_query` needs a `review_id`. The gateway asks Apex for that review's cutoff and signs it
+  into a token only Horizon accepts; the client never sees or sets it.
 
 ## User flow
 

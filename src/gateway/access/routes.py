@@ -27,7 +27,7 @@ from gateway.access.policy import (
     tier_overrides,
 )
 from gateway.config import get_settings
-from gateway.connectors.registry import connector_slugs_for
+from gateway.connectors.registry import CONNECTORS, connector_slugs_for
 from gateway.db.engine import session_scope
 from gateway.db.models import ClientGrant, User, UserToolSetting
 from gateway.identity.models import AuthenticatedUser, IdentityError
@@ -258,7 +258,8 @@ def resource_connector(resource: str | None) -> str | None:
 def catalog_for_resource(catalog: list[dict], slug: str | None) -> list[dict]:
     """Catalog entries served at one resource: every connector, one, or a bundle's members."""
     if slug is None:
-        return catalog
+        own = {c.slug for c in CONNECTORS if c.own_mount_only}
+        return [c for c in catalog if c["slug"] not in own]
     members = connector_slugs_for(slug) or set()
     return [c for c in catalog if c["slug"] in members]
 

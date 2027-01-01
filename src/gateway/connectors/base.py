@@ -78,6 +78,9 @@ class Connector:
     # serves the tools of the connector named by ``alias_of``.
     hidden: bool = False
     alias_of: str | None = None
+    # Served at its own ``/mcp/<slug>`` only: never on ``/mcp``, its consent page or its setup link,
+    # so a client connected there neither sees nor is offered these tools. ``/access`` lists them.
+    own_mount_only: bool = False
 
     def matches(self, spec: ToolSpec) -> bool:
         """Whether a tool spec belongs to this connector."""

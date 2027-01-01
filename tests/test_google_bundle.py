@@ -55,7 +55,9 @@ def test_permission_screens_scope_a_bundle_resource_to_its_members():
     catalog = [{"slug": c.slug, "tools": []} for c in CONNECTORS]
     assert {c["slug"] for c in catalog_for_resource(catalog, "google")} == GOOGLE
     assert [c["slug"] for c in catalog_for_resource(catalog, "gmail")] == ["gmail"]
-    assert len(catalog_for_resource(catalog, None)) == len(CONNECTORS)
+    assert len(catalog_for_resource(catalog, None)) == len(
+        [c for c in CONNECTORS if not c.own_mount_only]
+    )
 
 
 def test_resource_connector_accepts_bundle_resource(monkeypatch):

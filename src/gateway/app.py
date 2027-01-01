@@ -24,7 +24,7 @@ from gateway.connectors.registry import BUNDLES, CONNECTORS
 from gateway.db.engine import check_database
 from gateway.logging import configure_logging
 from gateway.mcp.context import IdentityMiddleware
-from gateway.mcp.server import build_mcp, product_tool_filter
+from gateway.mcp.server import aggregate_tool_filter, build_mcp, product_tool_filter
 from gateway.providers.websearch.report import report_loop as web_search_report_loop
 from gateway.storage.capella.client import close_client as close_capella
 
@@ -52,7 +52,7 @@ def create_app() -> FastAPI:
 
     issuer_url(settings)  # OAuth is mandatory; never fall back to legacy identity.
 
-    mcp_servers = {"all": build_mcp(settings)}
+    mcp_servers = {"all": build_mcp(settings, aggregate_tool_filter)}
     for connector in CONNECTORS:
         mcp_servers[connector.slug] = build_mcp(
             settings, product_tool_filter(connector.slug), connector=connector

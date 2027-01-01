@@ -8,7 +8,7 @@ const PROVIDERS = ['tavily', 'firecrawl', 'exa', 'linkup'];
 const SECTIONS = [
   { title: 'Google Workspace', note: 'Sign in per service, or connect one account to all four.',
     slugs: ['gmail', 'calendar', 'drive', 'tasks'], bundle: 'google' },
-  { title: 'Money', note: 'From your Apex workspaces.', slugs: ['apex', 'apex-wealth'] },
+  { title: 'Money', note: 'From your Apex workspaces.', slugs: ['apex', 'apex-wealth', 'apex-sandbox', 'horizon-research'] },
   { title: 'Your other services', note: 'Each uses your own bot, key or data.',
     slugs: ['telegram', 'fitness', 'recipes'] },
   { title: 'Shared with everyone', note: 'The same data for every signed-in user. No account needed.',
@@ -538,6 +538,8 @@ function serviceAction(c) {
 const EXPLAIN = {
   apex: 'Uses your Workspace sign-in. Nothing to connect.',
   'apex-wealth': 'Uses your Workspace sign-in. Nothing to connect.',
+  'apex-sandbox': 'Simulated accounts. Uses your Workspace sign-in.',
+  'horizon-research': 'Uses your Workspace sign-in. Nothing to connect.',
   recipes: 'Your own recipe book. Nothing to connect.',
   finance: 'Exchange rates from public sources.',
   web: 'Searches the web and reads public pages.'

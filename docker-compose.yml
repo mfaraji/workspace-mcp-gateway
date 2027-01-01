@@ -27,6 +27,7 @@ services:
       CLERK_BROWSER_CLIENT_SECRET: ${CLERK_BROWSER_CLIENT_SECRET:-}
       APEX_BASE_URL: ${APEX_BASE_URL:-http://localhost:3010}
       APEX_MCP_AUDIENCE: ${APEX_MCP_AUDIENCE:-apex-mcp-api}
+      HORIZON_RESEARCH_BASE_URL: ${HORIZON_RESEARCH_BASE_URL:-}
       # PEM (EC P-256 / RSA>=2048) the gateway signs Apex-only tokens with; empty
       # disables Apex access. Use \n for newlines. Secret.
       GATEWAY_SIGNING_KEY: ${GATEWAY_SIGNING_KEY:-}

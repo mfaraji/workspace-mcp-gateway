@@ -23,7 +23,7 @@ const ICONS = {
 };
 const CONNECTOR_ICONS = {
   gmail: 'mail', calendar: 'calendar', drive: 'folder', tasks: 'tasks', apex: 'bill',
-  'apex-wealth': 'trend', telegram: 'send', fitness: 'gym', recipes: 'book', finance: 'swap',
+  'apex-wealth': 'trend', 'apex-sandbox': 'trend', 'horizon-research': 'trend', telegram: 'send', fitness: 'gym', recipes: 'book', finance: 'swap',
   web: 'search'
 };
 

@@ -113,8 +113,12 @@ def mint_apex_token(
     client_id: str | None,
     workspace_id: str | None,
     scopes: list[str],
+    audience: str | None = None,
+    extra: dict[str, str] | None = None,
 ) -> tuple[str, str]:
-    """Mint a short-lived Apex-only token. Returns ``(token, jti)``.
+    """Mint a short-lived token for one service. Returns ``(token, jti)``.
+
+    The service is Apex unless ``audience`` names another; ``extra`` adds claims for that one.
 
     ``subject`` is the verified Clerk ``sub``. ``client_id`` is the OAuth client the
     user signed in with (recorded in ``act`` for traceability). ``workspace_id`` is
@@ -132,8 +136,9 @@ def mint_apex_token(
     if client_id:
         act["client_id"] = client_id
     claims: dict = {
+        **(extra or {}),
         "iss": issuer,
-        "aud": settings.apex_mcp_audience,
+        "aud": audience or settings.apex_mcp_audience,
         "sub": subject,
         "act": act,
         "scope": " ".join(scopes),

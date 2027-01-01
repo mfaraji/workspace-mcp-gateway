@@ -154,6 +154,18 @@ with Open WebUI's native tool-server UI:
   (`Connector.hidden`/`alias_of`) kept for existing clients; it owns no tools and is not
   listed on the access or connections pages. Workspaces are listed by
   `apex_list_workspaces` for every Apex Finance tool.
+- **Apex Sandbox** (`/mcp/apex-sandbox`, `providers/apex/sandbox.py`) and **Horizon Research**
+  (`/mcp/horizon-research`, `providers/apex/research.py`) serve an automation client on simulated
+  accounts. Both are `Connector.own_mount_only`: never on `/mcp`, its consent page or its setup link
+  (tests hold this), so nobody's existing grant or default changes. Apex owns the contract
+  (`apex/docs/project-plan/ai-investment/contracts/v1`); `tests/fixtures/aim_requests.json` is a copy of
+  its `requests.json` and a test compares our input models with it. Answers pass through whole,
+  refusals included (`contract_answer`), and `ToolSpec.result_error` puts the refusal code in the
+  audit. Ids that go into a path are pattern-checked. Scopes `apex:sandbox.read|trade`, capability
+  `sandboxInvesting`; writes are LOW because only simulated accounts exist behind them. For
+  `horizon_query` the gateway asks Apex for the review's cutoff and signs it into a second token
+  (`aud` `horizon-research-api`, claims `review_id` and `cutoff`) for `HORIZON_RESEARCH_BASE_URL`.
+  Audit: ids, keys and codes only, never a decision's text, an intent, an amount or a filter.
 - The spending tools (`apex_transactions_*`, `providers/apex/transactions.py`):
   `find_categories`, `summarize`, `search`, `find_merchants` and rental-only
   `list_properties`. They wrap Apex's transactions query REST API (scope

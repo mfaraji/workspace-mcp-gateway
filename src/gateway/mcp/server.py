@@ -20,7 +20,7 @@ from mcp.types import Tool as MCPTool
 
 from gateway.config import Settings
 from gateway.connectors.base import AccessMode, Connector
-from gateway.connectors.registry import CONNECTORS, by_slug, connector_slugs_for
+from gateway.connectors.registry import CONNECTORS, by_slug, by_spec, connector_slugs_for
 from gateway.providers.base import RiskLevel, ToolSpec
 
 ToolFilter = Callable[[ToolSpec], bool]
@@ -219,6 +219,12 @@ def build_mcp(
             },
         )
     return mcp
+
+
+def aggregate_tool_filter(spec: ToolSpec) -> bool:
+    """``/mcp`` serves every connector except those kept to their own endpoint."""
+    connector = by_spec(spec)
+    return connector is None or not connector.own_mount_only
 
 
 def product_tool_filter(product: str) -> ToolFilter:

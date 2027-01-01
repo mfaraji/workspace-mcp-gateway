@@ -1,0 +1,1140 @@
+{
+  "aim_accounts": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+  },
+  "aim_reviews": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "account_id": {
+        "type": "string"
+      },
+      "local_date": {
+        "type": "string",
+        "format": "date",
+        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+      },
+      "slot": {
+        "type": "string",
+        "enum": [
+          "AM",
+          "PM"
+        ]
+      }
+    },
+    "required": [
+      "account_id",
+      "local_date",
+      "slot"
+    ],
+    "additionalProperties": false
+  },
+  "aim_context": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "account_id": {
+        "type": "string"
+      },
+      "review_id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "account_id",
+      "review_id"
+    ],
+    "additionalProperties": false
+  },
+  "aim_opportunities": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "account_id": {
+        "type": "string"
+      },
+      "review_id": {
+        "type": "string"
+      },
+      "cursor": {
+        "type": "string",
+        "pattern": "^\\d{1,18}$"
+      }
+    },
+    "required": [
+      "account_id",
+      "review_id"
+    ],
+    "additionalProperties": false
+  },
+  "aim_journal": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "account_id": {
+        "type": "string"
+      },
+      "review_id": {
+        "type": "string"
+      },
+      "cursor": {
+        "type": "string",
+        "pattern": "^\\d{1,18}$"
+      },
+      "instrument_id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+      },
+      "since": {
+        "type": "string",
+        "format": "date-time",
+        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+      }
+    },
+    "required": [
+      "account_id",
+      "review_id"
+    ],
+    "additionalProperties": false
+  },
+  "aim_decide": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "account_id": {
+        "type": "string"
+      },
+      "review_id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+      },
+      "key": {
+        "type": "string",
+        "pattern": "^[\\w./:-]{8,200}$"
+      },
+      "versions": {
+        "type": "object",
+        "properties": {
+          "account": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "profile": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "policy": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "batch": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "account",
+          "profile",
+          "policy",
+          "batch"
+        ],
+        "additionalProperties": false
+      },
+      "decision": {
+        "type": "object",
+        "properties": {
+          "item_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000
+          },
+          "origin": {
+            "type": "string",
+            "enum": [
+              "GENERATED",
+              "INDEPENDENT",
+              "REBALANCE",
+              "PORTFOLIO"
+            ]
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "ACCEPT",
+              "MODIFY",
+              "REJECT",
+              "DEFER",
+              "BUY",
+              "SELL",
+              "HOLD",
+              "REBALANCE",
+              "FX",
+              "KEEP_CASH",
+              "CANCEL",
+              "ADJUST_EXIT"
+            ]
+          },
+          "instrument_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "proposal_ref": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "version": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  }
+                },
+                "required": [
+                  "id",
+                  "version"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "thesis": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          },
+          "rationale": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          },
+          "evidence_refs": {
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          "journal_refs": {
+            "default": [],
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          "alternatives": {
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4000
+            }
+          },
+          "risk_effect": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          },
+          "policy_checks": {
+            "default": [],
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          "invalidation": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          },
+          "next_review_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "model_version": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "prompt_version": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "supersedes_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "parent_decision_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "intent": {
+            "anyOf": [
+              {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "const": "ORDER"
+                      },
+                      "instrument_id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 64
+                      },
+                      "side": {
+                        "type": "string",
+                        "enum": [
+                          "BUY",
+                          "SELL"
+                        ]
+                      },
+                      "order_type": {
+                        "type": "string",
+                        "enum": [
+                          "MARKET",
+                          "LIMIT",
+                          "STOP_LOSS",
+                          "TAKE_PROFIT"
+                        ]
+                      },
+                      "quantity": {
+                        "type": "string",
+                        "pattern": "^(?=.*[1-9])\\d{1,15}(\\.\\d{1,8})?$"
+                      },
+                      "currency": {
+                        "type": "string",
+                        "enum": [
+                          "CAD",
+                          "USD"
+                        ]
+                      },
+                      "limit_price": {
+                        "type": "string",
+                        "pattern": "^(?=.*[1-9])\\d{1,15}(\\.\\d{1,8})?$"
+                      },
+                      "trigger_price": {
+                        "type": "string",
+                        "pattern": "^(?=.*[1-9])\\d{1,15}(\\.\\d{1,8})?$"
+                      },
+                      "time_in_force": {
+                        "default": "DAY",
+                        "type": "string",
+                        "enum": [
+                          "DAY",
+                          "GTC"
+                        ]
+                      },
+                      "exits": {
+                        "type": "object",
+                        "properties": {
+                          "stop_price": {
+                            "type": "string",
+                            "pattern": "^(?=.*[1-9])\\d{1,15}(\\.\\d{1,8})?$"
+                          },
+                          "take_profit_price": {
+                            "type": "string",
+                            "pattern": "^(?=.*[1-9])\\d{1,15}(\\.\\d{1,8})?$"
+                          }
+                        },
+                        "required": [
+                          "stop_price"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "instrument_id",
+                      "side",
+                      "order_type",
+                      "quantity"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "const": "FX"
+                      },
+                      "from": {
+                        "type": "string",
+                        "enum": [
+                          "CAD",
+                          "USD"
+                        ]
+                      },
+                      "to": {
+                        "type": "string",
+                        "enum": [
+                          "CAD",
+                          "USD"
+                        ]
+                      },
+                      "source_amount": {
+                        "type": "string",
+                        "pattern": "^(?=.*[1-9])\\d{1,15}(\\.\\d{1,8})?$"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "from",
+                      "to",
+                      "source_amount"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "const": "CANCEL"
+                      },
+                      "order_id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 64
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "order_id"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "const": "REPLACE_EXITS"
+                      },
+                      "exit_group_id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 64
+                      },
+                      "stop_price": {
+                        "type": "string",
+                        "pattern": "^(?=.*[1-9])\\d{1,15}(\\.\\d{1,8})?$"
+                      },
+                      "take_profit_price": {
+                        "type": "string",
+                        "pattern": "^(?=.*[1-9])\\d{1,15}(\\.\\d{1,8})?$"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "exit_group_id"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "item_id",
+          "revision",
+          "origin",
+          "action",
+          "instrument_id",
+          "proposal_ref",
+          "thesis",
+          "rationale",
+          "evidence_refs",
+          "alternatives",
+          "risk_effect",
+          "invalidation",
+          "next_review_at",
+          "model_version",
+          "prompt_version"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "required": [
+      "account_id",
+      "review_id",
+      "key",
+      "versions",
+      "decision"
+    ],
+    "additionalProperties": false
+  },
+  "aim_preview": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "account_id": {
+        "type": "string"
+      },
+      "review_id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+      },
+      "decision_id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+      },
+      "versions": {
+        "type": "object",
+        "properties": {
+          "account": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "profile": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "policy": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "batch": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "account",
+          "profile",
+          "policy",
+          "batch"
+        ],
+        "additionalProperties": false
+      },
+      "intent": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "ORDER"
+              },
+              "instrument_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "side": {
+                "type": "string",
+                "enum": [
+                  "BUY",
+                  "SELL"
+                ]
+              },
+              "order_type": {
+                "type": "string",
+                "enum": [
+                  "MARKET",
+                  "LIMIT",
+                  "STOP_LOSS",
+                  "TAKE_PROFIT"
+                ]
+              },
+              "quantity": {
+                "type": "string",
+                "pattern": "^(?=.*[1-9])\\d{1,15}(\\.\\d{1,8})?$"
+              },
+              "currency": {
+                "type": "string",
+                "enum": [
+                  "CAD",
+                  "USD"
+                ]
+              },
+              "limit_price": {
+                "type": "string",
+                "pattern": "^(?=.*[1-9])\\d{1,15}(\\.\\d{1,8})?$"
+              },
+              "trigger_price": {
+                "type": "string",
+                "pattern": "^(?=.*[1-9])\\d{1,15}(\\.\\d{1,8})?$"
+              },
+              "time_in_force": {
+                "default": "DAY",
+                "type": "string",
+                "enum": [
+                  "DAY",
+                  "GTC"
+                ]
+              },
+              "exits": {
+                "type": "object",
+                "properties": {
+                  "stop_price": {
+                    "type": "string",
+                    "pattern": "^(?=.*[1-9])\\d{1,15}(\\.\\d{1,8})?$"
+                  },
+                  "take_profit_price": {
+                    "type": "string",
+                    "pattern": "^(?=.*[1-9])\\d{1,15}(\\.\\d{1,8})?$"
+                  }
+                },
+                "required": [
+                  "stop_price"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "kind",
+              "instrument_id",
+              "side",
+              "order_type",
+              "quantity"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "FX"
+              },
+              "from": {
+                "type": "string",
+                "enum": [
+                  "CAD",
+                  "USD"
+                ]
+              },
+              "to": {
+                "type": "string",
+                "enum": [
+                  "CAD",
+                  "USD"
+                ]
+              },
+              "source_amount": {
+                "type": "string",
+                "pattern": "^(?=.*[1-9])\\d{1,15}(\\.\\d{1,8})?$"
+              }
+            },
+            "required": [
+              "kind",
+              "from",
+              "to",
+              "source_amount"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "CANCEL"
+              },
+              "order_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              }
+            },
+            "required": [
+              "kind",
+              "order_id"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "REPLACE_EXITS"
+              },
+              "exit_group_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "stop_price": {
+                "type": "string",
+                "pattern": "^(?=.*[1-9])\\d{1,15}(\\.\\d{1,8})?$"
+              },
+              "take_profit_price": {
+                "type": "string",
+                "pattern": "^(?=.*[1-9])\\d{1,15}(\\.\\d{1,8})?$"
+              }
+            },
+            "required": [
+              "kind",
+              "exit_group_id"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "required": [
+      "account_id",
+      "review_id",
+      "decision_id",
+      "versions",
+      "intent"
+    ],
+    "additionalProperties": false
+  },
+  "aim_submit": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "account_id": {
+        "type": "string"
+      },
+      "review_id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+      },
+      "decision_id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+      },
+      "versions": {
+        "type": "object",
+        "properties": {
+          "account": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "profile": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "policy": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "batch": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "account",
+          "profile",
+          "policy",
+          "batch"
+        ],
+        "additionalProperties": false
+      },
+      "intent": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "ORDER"
+              },
+              "instrument_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "side": {
+                "type": "string",
+                "enum": [
+                  "BUY",
+                  "SELL"
+                ]
+              },
+              "order_type": {
+                "type": "string",
+                "enum": [
+                  "MARKET",
+                  "LIMIT",
+                  "STOP_LOSS",
+                  "TAKE_PROFIT"
+                ]
+              },
+              "quantity": {
+                "type": "string",
+                "pattern": "^(?=.*[1-9])\\d{1,15}(\\.\\d{1,8})?$"
+              },
+              "currency": {
+                "type": "string",
+                "enum": [
+                  "CAD",
+                  "USD"
+                ]
+              },
+              "limit_price": {
+                "type": "string",
+                "pattern": "^(?=.*[1-9])\\d{1,15}(\\.\\d{1,8})?$"
+              },
+              "trigger_price": {
+                "type": "string",
+                "pattern": "^(?=.*[1-9])\\d{1,15}(\\.\\d{1,8})?$"
+              },
+              "time_in_force": {
+                "default": "DAY",
+                "type": "string",
+                "enum": [
+                  "DAY",
+                  "GTC"
+                ]
+              },
+              "exits": {
+                "type": "object",
+                "properties": {
+                  "stop_price": {
+                    "type": "string",
+                    "pattern": "^(?=.*[1-9])\\d{1,15}(\\.\\d{1,8})?$"
+                  },
+                  "take_profit_price": {
+                    "type": "string",
+                    "pattern": "^(?=.*[1-9])\\d{1,15}(\\.\\d{1,8})?$"
+                  }
+                },
+                "required": [
+                  "stop_price"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "kind",
+              "instrument_id",
+              "side",
+              "order_type",
+              "quantity"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "FX"
+              },
+              "from": {
+                "type": "string",
+                "enum": [
+                  "CAD",
+                  "USD"
+                ]
+              },
+              "to": {
+                "type": "string",
+                "enum": [
+                  "CAD",
+                  "USD"
+                ]
+              },
+              "source_amount": {
+                "type": "string",
+                "pattern": "^(?=.*[1-9])\\d{1,15}(\\.\\d{1,8})?$"
+              }
+            },
+            "required": [
+              "kind",
+              "from",
+              "to",
+              "source_amount"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "CANCEL"
+              },
+              "order_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              }
+            },
+            "required": [
+              "kind",
+              "order_id"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "REPLACE_EXITS"
+              },
+              "exit_group_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "stop_price": {
+                "type": "string",
+                "pattern": "^(?=.*[1-9])\\d{1,15}(\\.\\d{1,8})?$"
+              },
+              "take_profit_price": {
+                "type": "string",
+                "pattern": "^(?=.*[1-9])\\d{1,15}(\\.\\d{1,8})?$"
+              }
+            },
+            "required": [
+              "kind",
+              "exit_group_id"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "preview_id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+      },
+      "key": {
+        "type": "string",
+        "pattern": "^[\\w./:-]{8,200}$"
+      }
+    },
+    "required": [
+      "account_id",
+      "review_id",
+      "decision_id",
+      "versions",
+      "intent",
+      "preview_id",
+      "key"
+    ],
+    "additionalProperties": false
+  },
+  "aim_status": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "account_id": {
+        "type": "string"
+      },
+      "key": {
+        "type": "string",
+        "pattern": "^[\\w./:-]{8,200}$"
+      },
+      "order_id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+      }
+    },
+    "required": [
+      "account_id"
+    ],
+    "additionalProperties": false
+  },
+  "aim_finish": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "account_id": {
+        "type": "string"
+      },
+      "review_id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+      },
+      "key": {
+        "type": "string",
+        "pattern": "^[\\w./:-]{8,200}$"
+      },
+      "status": {
+        "type": "string",
+        "enum": [
+          "COMPLETED",
+          "PARTIAL",
+          "BLOCKED"
+        ]
+      },
+      "decision_ids": {
+        "maxItems": 200,
+        "type": "array",
+        "items": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "reason_codes": {
+        "default": [],
+        "maxItems": 20,
+        "type": "array",
+        "items": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Z0-9_]{1,63}$"
+        }
+      }
+    },
+    "required": [
+      "account_id",
+      "review_id",
+      "key",
+      "status",
+      "decision_ids"
+    ],
+    "additionalProperties": false
+  },
+  "aim_performance": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "account_id": {
+        "type": "string"
+      },
+      "period": {
+        "type": "string",
+        "enum": [
+          "DAILY",
+          "WEEKLY",
+          "MONTHLY"
+        ]
+      },
+      "end_date": {
+        "type": "string",
+        "format": "date",
+        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+      }
+    },
+    "required": [
+      "account_id",
+      "period",
+      "end_date"
+    ],
+    "additionalProperties": false
+  },
+  "aim_report": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "account_id": {
+        "type": "string"
+      },
+      "snapshot_id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+      },
+      "key": {
+        "type": "string",
+        "pattern": "^[\\w./:-]{8,200}$"
+      },
+      "narrative": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 20000
+      },
+      "evidence_refs": {
+        "maxItems": 50,
+        "type": "array",
+        "items": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      }
+    },
+    "required": [
+      "account_id",
+      "snapshot_id",
+      "key",
+      "narrative",
+      "evidence_refs"
+    ],
+    "additionalProperties": false
+  }
+}

@@ -148,6 +148,8 @@ and the chosen folders themselves cannot be moved or trashed by a tool. Going ba
 the whole Drive needs an explicit confirmation.
 - `http://127.0.0.1:8000/mcp/apex`
 - `http://127.0.0.1:8000/mcp/apex-wealth`
+- `http://127.0.0.1:8000/mcp/apex-sandbox` and `/mcp/horizon-research` (simulated accounts and
+  research for an automation client; not part of `/mcp`, see `docs/client-permissions.md`)
 - `http://127.0.0.1:8000/mcp/apex-transactions` (alias of `/mcp/apex`, kept for existing clients)
 - `http://127.0.0.1:8000/mcp/telegram`
 - `http://127.0.0.1:8000/mcp/fitness` (`/mcp/wger` is a hidden alias of it)
